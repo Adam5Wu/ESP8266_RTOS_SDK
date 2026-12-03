@@ -3,6 +3,7 @@
  *
  * SPDX-License-Identifier: Apache-2.0
  */
+// Modified 2026 Adam5Wu (ESP8266_RTOS_SDK GCC 16 / OSS port)
 
 
 #ifndef _HTTPD_PRIV_H_
@@ -20,14 +21,6 @@
 
 #ifdef __cplusplus
 extern "C" {
-#endif
-
-#if CONFIG_NEWLIB_NANO_FORMAT
-#define NEWLIB_NANO_COMPAT_FORMAT            PRIu32
-#define NEWLIB_NANO_COMPAT_CAST(size_t_var)  (uint32_t)size_t_var
-#else
-#define NEWLIB_NANO_COMPAT_FORMAT            "zu"
-#define NEWLIB_NANO_COMPAT_CAST(size_t_var)  size_t_var
 #endif
 
 /* Size of request data block/chunk (not to be confused with chunked encoded data)
