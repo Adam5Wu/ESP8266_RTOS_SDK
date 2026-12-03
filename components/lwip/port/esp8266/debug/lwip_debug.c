@@ -11,6 +11,7 @@
 // WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 // See the License for the specific language governing permissions and
 // limitations under the License.
+// Modified 2026 Adam5Wu (ESP8266_RTOS_SDK GCC 16 / OSS port)
 
 #include <inttypes.h>
 #include "debug/lwip_debug.h"
@@ -25,7 +26,7 @@
 #include "esp_log.h"
 
 #if LWIP_IPV4 && LWIP_IPV6
-#define DBG_LWIP_IP_SHOW(info, ip)  ESP_LWIP_LOGI("%s type=%d ip=%x", (info), (ip).type, (ip).u_addr.ip4.addr)
+#define DBG_LWIP_IP_SHOW(info, ip)  ESP_LWIP_LOGI("%s type=%d ip=%" PRIx32, (info), (ip).type, (ip).u_addr.ip4.addr)
 #else
 #define DBG_LWIP_IP_SHOW(info, ip)  ESP_LWIP_LOGI("%s ip=%" PRIx32, (info), (ip).addr)
 #endif
@@ -212,7 +213,7 @@ void dbg_lwip_cnt_show(void)
     ESP_LWIP_LOGI("-----lwip memory counter-----");
     ESP_LWIP_LOGI("%6s %8s %8s", "index", "alloc", "free");
     for (i=0; i<MEMP_MAX; i++){
-        ESP_LWIP_LOGI("%6u %8u %8u", i, g_lwip_mem_cnt[i][0], g_lwip_mem_cnt[i][1]);
+        ESP_LWIP_LOGI("%6d %8" PRIu32 " %8" PRIu32, i, g_lwip_mem_cnt[i][0], g_lwip_mem_cnt[i][1]);
     }
 }
 

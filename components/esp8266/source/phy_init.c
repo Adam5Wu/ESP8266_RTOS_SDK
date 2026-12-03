@@ -11,6 +11,7 @@
 // WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 // See the License for the specific language governing permissions and
 // limitations under the License.
+// Modified 2026 Adam5Wu (ESP8266_RTOS_SDK GCC 16 / OSS port)
 
 #include <inttypes.h>
 #include <stdlib.h>
@@ -150,7 +151,7 @@ const esp_phy_init_data_t* esp_phy_get_init_data()
         return NULL;
     }
 
-    ESP_LOGD(TAG, "loading PHY init data from partition at offset 0x%x", partition->address);
+    ESP_LOGD(TAG, "loading PHY init data from partition at offset 0x%" PRIx32, partition->address);
     size_t init_data_store_length = sizeof(phy_init_magic_pre) +
                                     sizeof(esp_phy_init_data_t) + sizeof(phy_init_magic_post);
     uint8_t* init_data_store = (uint8_t*) malloc(init_data_store_length);
