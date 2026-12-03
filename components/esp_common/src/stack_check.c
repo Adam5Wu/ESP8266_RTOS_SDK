@@ -15,6 +15,7 @@
 #include <stdlib.h>
 #include "sdkconfig.h"
 #include "esp_system.h"
+#include "esp_private/esp_system_internal.h"
 
 #if CONFIG_COMPILER_STACK_CHECK
 
@@ -33,7 +34,7 @@ __esp_stack_guard_setup (void)
 
 void __stack_chk_fail (void)
 {
-    ets_printf("\r\nStack smashing protect failure!\r\n\r\n");
+    esp_panic_printf("\r\nStack smashing protect failure!\r\n\r\n");
     abort();
 }
 

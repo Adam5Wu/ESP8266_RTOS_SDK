@@ -2,7 +2,7 @@
 #include <stddef.h>
 #include <stdlib.h>
 
-#include "rom/ets_sys.h"
+#include "esp_private/esp_system_internal.h"
 
 // Firmware never exits, so registered destructors would never run.
 // Stubbing atexit avoids pulling in Newlib 4's static __atexit0 (140 B DRAM BSS)
@@ -46,12 +46,12 @@ void *operator new[](size_t size, const std::nothrow_t &) noexcept {
 
 namespace {
 [[noreturn]] void abort_cxx(const char *name) {
-    ets_printf("C++ %s\n", name);
+    esp_panic_printf("C++ %s\n", name);
     abort();
 }
 
 [[noreturn]] void abort_cxx(const char *name, const char *msg) {
-    ets_printf("C++ %s: %s\n", name, msg ? msg : "");
+    esp_panic_printf("C++ %s: %s\n", name, msg ? msg : "");
     abort();
 }
 }  // namespace

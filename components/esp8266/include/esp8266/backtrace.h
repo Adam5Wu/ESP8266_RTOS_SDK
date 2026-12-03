@@ -28,13 +28,13 @@ extern "C" {
 int xt_pc_is_valid(const void *pc);
 
 /**
- * @brief Detected recursively and serach the previous PC and SP
+ * @brief Detected recursively and search the previous PC and SP
  * 
  * @param i_pc  the PC address for forward recursive detection
  * @param i_sp  the SP address for forward recursive detection
  * @param i_lr  the LR address, maybe it the previous PC address
  * @param o_pc  the detected previous PC address
- * @param o_pc  the detected previous SP address
+ * @param o_sp  the detected previous SP address
  * 
  * @return 1 if found or 0 if not found 
  */
