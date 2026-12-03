@@ -25,11 +25,11 @@ When the ADC reference voltage is set to the default value of 3.3V as the supply
 ### Configure the project
 
 ```
-make menuconfig
+idf.py menuconfig
 ```
 
-* Set serial port under Serial Flasher Options.  
-* `make monitor` baud rate set to what you set in the example.
+* Pass your serial port via `-p PORT` when flashing/monitoring.
+* `idf.py -p PORT monitor` baud rate set to what you set in the example.
 * Modify `menuconfig->Component config->PHY->vdd33_const value`, vdd33_const provides ADC mode settings
 
 ### Build and Flash
@@ -37,7 +37,7 @@ make menuconfig
 Build the project and flash it to the board, then run monitor tool to view serial output:
 
 ```
-make -j4 flash monitor
+idf.py -p PORT build flash monitor
 ```
 
 (To exit the serial monitor, type ``Ctrl-]``.)

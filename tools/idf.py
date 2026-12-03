@@ -21,6 +21,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 #
+# Modified 2026 Adam5Wu (ESP8266_RTOS_SDK GCC 16 / OSS port)
 
 # WARNING: we don't check for Python build-time dependencies until
 # check_environment() function below. If possible, avoid importing
@@ -109,6 +110,29 @@ def _realpath(path):
     return os.path.normcase(os.path.realpath(path))
 
 
+def _configure_xtensa_dynconfig_env():
+    gcc = shutil.which("xtensa-esp-elf-gcc")
+    if not gcc:
+        return
+    gcc_real = os.path.realpath(gcc)
+    tc_lib = os.path.normpath(os.path.join(os.path.dirname(gcc_real), "..", "lib"))
+    if not os.path.isfile(os.path.join(tc_lib, "xtensa_esp8266.so")):
+        return
+
+    os.environ.pop("XTENSA_GNU_CONFIG", None)
+    if os.name == "nt":
+        env_var = "PATH"
+    elif sys.platform == "darwin":
+        env_var = "DYLD_LIBRARY_PATH"
+    else:
+        env_var = "LD_LIBRARY_PATH"
+
+    parts = [p for p in os.environ.get(env_var, "").split(os.pathsep) if p]
+    norm_parts = [os.path.normcase(os.path.normpath(p)) for p in parts]
+    if os.path.normcase(os.path.normpath(tc_lib)) not in norm_parts:
+        os.environ[env_var] = os.pathsep.join([tc_lib] + parts)
+
+
 def check_environment():
     """
     Verify the environment contains the top-level tools we need to operate
@@ -145,6 +169,8 @@ def check_environment():
         )
     except subprocess.CalledProcessError:
         raise SystemExit(1)
+
+    _configure_xtensa_dynconfig_env()
 
 
 def executable_exists(args):
@@ -235,6 +261,7 @@ def _ensure_build_directory(args, always_run_cmake=False):
                 args.generator,
                 "-DPYTHON_DEPS_CHECKED=1",
                 "-DESP_PLATFORM=1",
+                "-DPYTHON=" + PYTHON,
             ]
             if not args.no_warnings:
                 cmake_args += ["--warn-uninitialized"]

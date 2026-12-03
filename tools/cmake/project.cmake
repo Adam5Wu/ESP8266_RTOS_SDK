@@ -6,11 +6,20 @@ cmake_minimum_required(VERSION 3.5)
 # call.
 include(${CMAKE_CURRENT_LIST_DIR}/idf.cmake)
 
-set(IDFTOOL ${PYTHON} "${IDF_PATH}/tools/idf.py")
-# Internally, the Python interpreter is already set to 'python'. Re-set here
-# to be absolutely sure.
-set_default(PYTHON "python")
+if(NOT PYTHON)
+    if(DEFINED ENV{PYTHON} AND NOT "$ENV{PYTHON}" STREQUAL "")
+        set(PYTHON "$ENV{PYTHON}")
+    else()
+        find_program(_idf_python NAMES python3 python)
+        if(_idf_python)
+            set(PYTHON "${_idf_python}")
+        else()
+            set(PYTHON "python")
+        endif()
+    endif()
+endif()
 idf_build_set_property(PYTHON ${PYTHON})
+set(IDFTOOL ${PYTHON} "${IDF_PATH}/tools/idf.py")
 
 # On processing, checking Python required modules can be turned off if it was
 # already checked externally.
@@ -257,6 +266,12 @@ macro(project project_name)
     # The actual call to project()
     __project(${project_name} C CXX ASM)
 
+    if(NOT BOOTLOADER_BUILD)
+        get_expected_ctng_version(_expected_ctng_ver _expected_gcc_ver)
+        gcc_version_check("${_expected_gcc_ver}")
+        crosstool_version_check("${_expected_ctng_ver}")
+    endif()
+
     # Generate compile_commands.json (needs to come after project call).
     set(CMAKE_EXPORT_COMPILE_COMMANDS 1)
 
@@ -396,6 +411,17 @@ macro(project project_name)
 
     set(mapfile "${CMAKE_BINARY_DIR}/${CMAKE_PROJECT_NAME}.map")
     target_link_libraries(${project_elf} "-Wl,--cref -Wl,--Map=${mapfile} -Wl,--start-group")
+    # Close the --start-group opened above for GNU ld (binutils 2.45+) in standalone CMake builds
+    # while keeping -Wl,--start-group in target_link_libraries for PlatformIO's File API extractor.
+    # Note: assumes the standard single ESP-IDF app executable per top-level CMakeLists.txt.
+    string(FIND "${CMAKE_C_LINK_EXECUTABLE}" "--end-group" _has_c_end_group)
+    if(_has_c_end_group EQUAL -1)
+        string(APPEND CMAKE_C_LINK_EXECUTABLE " -Wl,--end-group")
+    endif()
+    string(FIND "${CMAKE_CXX_LINK_EXECUTABLE}" "--end-group" _has_cxx_end_group)
+    if(_has_cxx_end_group EQUAL -1)
+        string(APPEND CMAKE_CXX_LINK_EXECUTABLE " -Wl,--end-group")
+    endif()
 
     set_property(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}" APPEND PROPERTY
         ADDITIONAL_MAKE_CLEAN_FILES

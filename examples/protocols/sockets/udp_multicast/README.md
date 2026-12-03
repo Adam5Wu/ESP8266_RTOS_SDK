@@ -12,7 +12,7 @@ The behaviour of the example is:
 
 ## Configuration
 
-The "Example Configuration" menu "make menuconfig" allows you to configure the details of the example:
+The "Example Configuration" menu (`idf.py menuconfig`) allows you to configure the details of the example:
 
 * WiFi SSD & Password
 * IP Mode: IPV4 & IPV6 dual, IPV4 only, or IPv6 only.

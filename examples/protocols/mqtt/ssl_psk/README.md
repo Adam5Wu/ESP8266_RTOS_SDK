@@ -44,11 +44,16 @@ as required by MQTT API. (See the example source for details: `"BAD123" -> 0xBA,
 
 ### Configure the project
 
-* Run `make menuconfig` (or `idf.py menuconfig` if using CMake build system)
+* Run `idf.py menuconfig`
 * Configure Wi-Fi or Ethernet under "Example Connection Configuration" menu. See "Establishing Wi-Fi or Ethernet Connection" section in [examples/protocols/README.md](../../README.md) for more details.
-* When using Make build system, set `Default serial port` under `Serial flasher config`.
 
 ### Build and Flash
+
+Build the project and flash it to the board, then run monitor tool to view serial output:
+
+```
+idf.py -p PORT build flash monitor
+```
 
 
 (To exit the serial monitor, type ``Ctrl-]``.)

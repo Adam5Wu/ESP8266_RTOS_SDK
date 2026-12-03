@@ -19,7 +19,7 @@ Note: The ```Example Data (Object) Dictionary``` in the modbus_tcp_master exampl
 ### Configure the application
 Start the command below to show the configuration menu:
 ```
-make menuconfig
+idf.py menuconfig
 ```
 
 Follow the instructions in `examples/common_components/protocol_examples_common` for further configuration.
@@ -38,7 +38,7 @@ Setup one or more slave boards and connect them into the same Modbus segment (Se
 ### Build and flash software
 Build the project and flash it to the board, then run monitor tool to view serial output:
 ```
-make flash monitor
+idf.py -p PORT build flash monitor
 ```
 
 (To exit the serial monitor, type ``Ctrl-]``.)

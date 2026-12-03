@@ -21,6 +21,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+// Modified 2026 Adam5Wu (ESP8266_RTOS_SDK GCC 16 / OSS port)
 #include <string.h>
 #include <stdlib.h>
 
@@ -62,7 +63,7 @@ static const char *REQUEST = "GET " WEB_URL " HTTP/1.0\r\n"
    The CA root cert is the last cert given in the chain of certs.
 
    To embed it in the app binary, the PEM file is named
-   in the component.mk COMPONENT_EMBED_TXTFILES variable.
+   in CMakeLists.txt EMBED_TXTFILES.
 */
 extern const uint8_t server_root_cert_pem_start[] asm("_binary_server_root_cert_pem_start");
 extern const uint8_t server_root_cert_pem_end[]   asm("_binary_server_root_cert_pem_end");

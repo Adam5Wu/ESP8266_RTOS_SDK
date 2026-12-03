@@ -37,12 +37,8 @@ This example can be run on any commonly available ESP8266 development board.
 ## Configure the project
 
 ```
-make menuconfig
+idf.py menuconfig
 ```
-
-Set following parameter under Serial Flasher Options:
-
-* Set `Default serial port`.
 
 Set following parameters under Example Configuration Options:
 
@@ -59,7 +55,7 @@ Set following parameters under Example Configuration Options:
 Build the project and flash it to the board, then run monitor tool to view serial output:
 
 ```
-make -j4 flash monitor
+idf.py -p PORT build flash monitor
 ```
 
 (To exit the serial monitor, type ``Ctrl-]``.)

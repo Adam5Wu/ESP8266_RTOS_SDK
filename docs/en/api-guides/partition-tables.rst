@@ -10,12 +10,12 @@ Partition table length is 0xC00 bytes (maximum 95 partition table entries). An M
 
 Each entry in the partition table has a name (label), type (app, data, or something else), subtype and the offset in flash where the partition is loaded.
 
-The simplest way to use the partition table is to `make menuconfig` and choose one of the simple predefined partition tables:
+The simplest way to use the partition table is to run ``idf.py menuconfig`` and choose one of the simple predefined partition tables:
 
 * "Single factory app, no OTA"
 * "Two OTA app"
 
-If you `make partition_table` then it will print a summary of the partition table.
+Running ``idf.py partition_table`` builds the binary partition table (``build/partition_table/partition-table.bin``); you can run ``gen_esp32part.py`` on the generated binary to print a summary of the partition table.
 
 Built-in Partition Tables
 -------------------------
@@ -101,7 +101,7 @@ When type is "data", the subtype field can be specified as ota (0), phy (1), nvs
 - phy (1) is for storing PHY initialisation data. This allows PHY to be configured per-device, instead of in firmware.
 
   - In the default configuration, the phy partition is not used and PHY initialisation data is compiled into the app itself. As such, this partition can be removed from the partition table to save space.
-  - To load PHY data from this partition, run ``make menuconfig`` and enable **ESP_PHY_INIT_DATA_IN_PARTITION** option. You will also need to flash your devices with phy init data as the ESP8266_RTOS_SDK build system does not do this automatically.
+  - To load PHY data from this partition, run ``idf.py menuconfig`` and enable **ESP_PHY_INIT_DATA_IN_PARTITION** option. When enabled, the CMake build system generates ``build/phy_init_data.bin`` and includes it in ``idf.py flash``.
 - nvs (2) is for the **Non-Volatile Storage (NVS) API**.
 
   - NVS is used to store per-device PHY calibration data (different to initialisation data).
@@ -132,7 +132,7 @@ Generating Binary Partition Table
 
 The partition table which is flashed to the ESP8266 is in a binary format, not CSV. The tool **partition_table/gen_esp32part.py** is used to convert between CSV and binary formats.
 
-If you configure the partition table CSV name in ``make menuconfig`` and then ``make partition_table``, this conversion is done as part of the build process.
+If you configure the partition table CSV name in ``idf.py menuconfig`` and then run ``idf.py partition_table``, this conversion is done as part of the build process.
 
 To convert CSV to Binary manually::
 
@@ -142,7 +142,7 @@ To convert binary format back to CSV::
 
   python gen_esp32part.py --verify binary_partitions.bin input_partitions.csv
 
-To display the contents of a binary partition table on stdout (this is how the summaries displayed when running `make partition_table` are generated::
+To display the contents of a binary partition table on stdout (``idf.py partition_table`` invokes ``gen_esp32part.py -q`` quietly; run ``gen_esp32part.py`` directly on ``build/partition_table/partition-table.bin`` to print the summary)::
 
   python gen_esp32part.py binary_partitions.bin
 
@@ -151,9 +151,9 @@ To display the contents of a binary partition table on stdout (this is how the s
 Flashing the partition table
 ----------------------------
 
-* ``make partition_table-flash``: will flash the partition table with esptool.py.
-* ``make flash``: Will flash everything including the partition table.
+* ``idf.py partition_table-flash``: will flash the partition table with esptool.py.
+* ``idf.py flash``: Will flash everything including the partition table.
 
-A manual flashing command is also printed as part of ``make partition_table``.
+A manual ``esptool.py`` flashing command is also printed as part of ``idf.py partition_table``.
 
-Note that updating the partition table doesn't erase data that may have been stored according to the old partition table. You can use ``make erase_flash`` (or ``esptool.py erase_flash``) to erase the entire flash contents.
+Note that updating the partition table doesn't erase data that may have been stored according to the old partition table. You can use ``idf.py erase_flash`` (or ``esptool.py erase_flash``) to erase the entire flash contents.

@@ -144,7 +144,7 @@ I (549) app: Starting WiFi station
 It means the Wi-Fi credentials were already set by some other application flashed previously to your device. To erase these credentials either do full erase and then flash the example
 
 ```
-make erase_flash
+idf.py -p PORT erase_flash
 idf.py -p PORT flash monitor
 ```
 

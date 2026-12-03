@@ -19,7 +19,7 @@ An app running on ESP8266 can upgrade itself by downloading a new app "image" bi
 
 In this example, the ESP8266 has 2 images in flash: OTA_0, OTA_1. Each of these is a self-contained partition. The number of OTA image partition is determined by the partition table layout.
 
-Flash the example through serial port with command "make flash" to update the OTA_0 app image. In first boot, the bootloader loads this OTA_0 app image which then will execute an OTA update (triggered in the example code). The OTA update will download a new image from an http server and save it into the OTA_1 partition. After that, the example code will update the ota_data partition to indicate the new app partition, and then reboot, which leads to the second boot. During the second boot, the bootloader will read the ota_data, and select to run the new OTA image.
+Flash the example through serial port with command `idf.py -p PORT build flash` to update the OTA_0 app image. In first boot, the bootloader loads this OTA_0 app image which then will execute an OTA update (triggered in the example code). The OTA update will download a new image from an http server and save it into the OTA_1 partition. After that, the example code will update the ota_data partition to indicate the new app partition, and then reboot, which leads to the second boot. During the second boot, the bootloader will read the ota_data, and select to run the new OTA image.
 
 # Custom partition configuration
 
@@ -53,7 +53,7 @@ Note: System will add the absolute path of the project to the head of the "Custo
 (XXXXXX)Partition table offset address at flash
 ```
 
-**make ota flash** will only download the app1 at **OTA_0 partition offset**.
+`idf.py -p PORT flash` will download the app image at **OTA_0 partition offset**.
 
 # Workflow
 
@@ -69,7 +69,7 @@ Connect your host PC to the same AP that you will use for the ESP8266.
 
 To make the OTA example easy to understand and use, here the example will show `self-update-self`. 
 
-Jump into the OTA example directory, and type `make menuconfig` to configure the OTA example. Under the "Example Configuration" submenu, fill in the following details:
+Jump into the OTA example directory, and type `idf.py menuconfig` to configure the OTA example. Under the "Example Configuration" submenu, fill in the following details:
 
 * WiFi SSID & Password
 * IP address of your host PC as "HTTP Server"
@@ -100,12 +100,11 @@ If you want to connect to the original AP of old SDK, then configurate as follow
         [*] Connect to the original AP 
 ```
 
-Save your changes, and type `make ota` to build the example to generate the real OTA binary firmware.
+Save your changes, and type `idf.py build` to build the example in `build/`.
 
-The name of final generated binary firmware is `ota.v2_to_v3.ota.bin` and the binary firmware locates at directory of `build`.
-And only this one can be used to be updated by this example.
+(Note: the legacy GNU Make `make ota` target has been retired alongside `make/project.mk`; use `idf.py build` for standard v3+ OTA builds. When packing a legacy v2-to-v3 OTA image with `tools/pack_fw.py`, the resulting firmware name uses the pattern `xxx.v2_to_v3.ota.bin`.)
 
-You can read the document `docs/en/api-guilds/fota-from-old-new.rst` to know more about the compatibility upgrade function.
+You can read the document `docs/en/api-guides/fota-from-old-new.rst` to know more about the compatibility upgrade function.
 
 ## Step 2: Run HTTP Server
 
@@ -133,10 +132,10 @@ If you have any firewall software running that will block incoming access to por
 When flashing, use the `erase_flash` target first to erase the entire flash (this deletes any leftover data in the ota_data partition). Then flash the factory image over serial:
 
 ```
-make erase_flash flash
+idf.py -p PORT erase_flash flash
 ```
 
-(The `make erase_flash flash` means "erase everything, then flash". `make flash` only erases the parts of flash which are being rewritten.)
+(The `idf.py -p PORT erase_flash flash` means "erase everything, then flash". `idf.py -p PORT flash` only erases the parts of flash which are being rewritten.)
 
 ## Step 5: Run the OTA Example
 
@@ -158,7 +157,7 @@ When the example starts up, it will print "ota: Starting OTA example..." then:
 
 If you see this error then check that the configured (and actual) flash size is large enough for the partitions in the partition table. The default "two OTA slots" partition table only works with 4MB flash size. To use OTA with smaller flash sizes, create a custom partition table CSV (look in components/partition_table) and configure it in menuconfig.
 
-If changing partition layout, it is usually wise to run "make erase_flash" between steps.
+If changing partition layout, it is usually wise to run `idf.py -p PORT erase_flash` between steps.
 
 ## Production Implementation
 

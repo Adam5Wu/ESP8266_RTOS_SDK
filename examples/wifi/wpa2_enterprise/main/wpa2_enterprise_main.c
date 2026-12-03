@@ -16,6 +16,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+// Modified 2026 Adam5Wu (ESP8266_RTOS_SDK GCC 16 / OSS port)
 #include <string.h>
 #include <stdlib.h>
 #include "freertos/FreeRTOS.h"
@@ -31,12 +32,12 @@
 #include "esp_event_loop.h"
 
 /* The examples use simple WiFi configuration that you can set via
-   'make menuconfig'.
+   'idf.py menuconfig'.
 
    If you'd rather not, just change the below entries to strings with
    the config you want - ie #define EXAMPLE_WIFI_SSID "mywifissid"
 
-   You can choose EAP method via 'make menuconfig' according to the
+   You can choose EAP method via 'idf.py menuconfig' according to the
    configuration of AP.
 */
 #define EXAMPLE_WIFI_SSID CONFIG_WIFI_SSID
@@ -68,7 +69,7 @@ static const char* TAG = "example";
    who configured the AP with wpa2 enterprise.
 
    To embed it in the app binary, the PEM, CRT and KEY file is named
-   in the component.mk COMPONENT_EMBED_TXTFILES variable.
+   in CMakeLists.txt EMBED_TXTFILES.
 */
 extern uint8_t ca_pem_start[] asm("_binary_wpa2_ca_pem_start");
 extern uint8_t ca_pem_end[]   asm("_binary_wpa2_ca_pem_end");
