@@ -30,6 +30,7 @@
 #include "esp8266/eagle_soc.h"
 #include "esp8266/timer_register.h"
 #include "rom/ets_sys.h"
+#include "esp_private/esp_system_internal.h"
 #include "FreeRTOS.h"
 
 #undef ets_timer_setfn
@@ -185,7 +186,7 @@ static void timer_insert(uint32_t expire_ticks, ETSTimer *ptimer)
     ETSTimer *curr;
 
     if (ptimer == NULL) {
-        ets_printf("%s %u\n", "tim", ETS_TIMER_PANIC_NULL_PTR);
+        esp_panic_printf("%s %u\n", "tim", ETS_TIMER_PANIC_NULL_PTR);
         for (;;) {
         }
     }
@@ -216,7 +217,7 @@ static void timer_insert(uint32_t expire_ticks, ETSTimer *ptimer)
     }
 
     if (ptimer->timer_next == ptimer) {
-        ets_printf("%s %u\n", "tim", ETS_TIMER_PANIC_SELF_CYCLE);
+        esp_panic_printf("%s %u\n", "tim", ETS_TIMER_PANIC_SELF_CYCLE);
         for (;;) {
         }
     }
@@ -399,7 +400,7 @@ void os_timer_arm(os_timer_t *ptimer, uint32_t milliseconds, bool repeat_flag)
 void ets_timer_done(ETSTimer *ptimer)
 {
     if (ptimer->timer_next != ETSTIMER_DISARMED) {
-        ets_printf("%s %u\n", "tim", ETS_TIMER_PANIC_DONE_ARMED);
+        esp_panic_printf("%s %u\n", "tim", ETS_TIMER_PANIC_DONE_ARMED);
         for (;;) {
         }
     }

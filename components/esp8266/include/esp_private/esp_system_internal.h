@@ -113,6 +113,14 @@ esp_reset_reason_t esp_reset_reason_early(void);
  */
 uint32_t esp_get_old_sysconf_addr(void);
 
+#ifndef BOOTLOADER_BUILD
+#ifdef CONFIG_ESP_PANIC_SILENT_REBOOT
+#define esp_panic_printf(...) do { } while (0)
+#else
+void esp_panic_printf(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
+#endif
+#endif
+
 #ifdef __cplusplus
 }
 #endif

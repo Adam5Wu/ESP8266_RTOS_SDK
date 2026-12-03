@@ -49,9 +49,10 @@
 #include "rom/ets_sys.h"
 #include "esp8266/rom_functions.h"
 #include "driver/soc.h"
+#include "esp_private/esp_system_internal.h"
 
 #define SET_STKREG(r,v)     sp[(r) >> 2] = (uint32_t)(v)
-#define PORT_ASSERT(x)      do { if (!(x)) {ets_printf("%s %u\n", "rtos_port", __LINE__); while(1){}; }} while (0)
+#define PORT_ASSERT(x)      do { if (!(x)) {esp_panic_printf("%s %u\n", "rtos_port", __LINE__); while(1){}; }} while (0)
 
 extern uint8_t NMIIrqIsOn;
 
@@ -302,7 +303,7 @@ void IRAM_ATTR vPortExitCritical(void)
                 }
             }
         } else {
-            ets_printf(DRAM_STR("E:C:%u\n"), uxCriticalNesting);
+            esp_panic_printf(DRAM_STR("E:C:%u\n"), (unsigned)uxCriticalNesting);
             PORT_ASSERT((uxCriticalNesting > 0));
         }
     }
@@ -425,7 +426,18 @@ int xPortInIsrContext(void)
 
 void __attribute__((weak, noreturn)) vApplicationStackOverflowHook(xTaskHandle xTask, const char *pcTaskName)
 {
-    ets_printf("***ERROR*** A stack overflow in task %s has been detected.\r\n", pcTaskName);
+#ifndef CONFIG_ESP_PANIC_SILENT_REBOOT
+    char name[configMAX_TASK_NAME_LEN];
+    if (pcTaskName && IS_DRAM(pcTaskName) &&
+        (uintptr_t)pcTaskName <= (DRAM_BASE + DRAM_SIZE - configMAX_TASK_NAME_LEN)) {
+        strncpy(name, pcTaskName, sizeof(name) - 1);
+        name[sizeof(name) - 1] = '\0';
+    } else {
+        name[0] = '?';
+        name[1] = '\0';
+    }
+    esp_panic_printf("***ERROR*** A stack overflow in task %s has been detected.\r\n", name);
+#endif
     abort();
 }
 

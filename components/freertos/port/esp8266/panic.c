@@ -30,7 +30,7 @@
 #include "task.h"
 #include "freertos/xtensa_context.h"
 
-#define PANIC(_fmt, ...)    _panic_printf(_fmt, ##__VA_ARGS__)
+#define PANIC(_fmt, ...)    esp_panic_printf(_fmt, ##__VA_ARGS__)
 
 #if defined(CONFIG_ESP_PANIC_SILENT_REBOOT) || defined(CONFIG_ESP_PANIC_PRINT_REBOOT)
 #define ESP_PANIC_REBOOT
@@ -50,8 +50,26 @@
 #undef ESP_PANIC_GDBSTUB
 #endif
 
+#define PANIC_BACKTRACE_MAX_DEPTH 32
+
+static volatile uint8_t s_in_panic = 0;
+
+static inline uint32_t panic_disarm_watchpoint_and_get_debugcause(void)
+{
+    uint32_t debugcause;
+    __asm__ __volatile__(
+        "movi %0, 0\n\t"
+        "wsr  %0, dbreakc0\n\t"
+        "dsync\n\t"
+        "rsr.debugcause %0\n"
+        : "=r"(debugcause)
+        :
+        : "memory");
+    return debugcause;
+}
+
 #ifdef ESP_PANIC_PRINT
-static void _panic_printf(const char *fmt, ...)
+void esp_panic_printf(const char *fmt, ...)
 {
     va_list ap;
     va_start(ap, fmt);
@@ -60,7 +78,7 @@ static void _panic_printf(const char *fmt, ...)
 }
 
 
-static inline void panic_frame(XtExcFrame *frame)
+static inline void panic_frame(XtExcFrame *frame, int wdt, int nmi_cnt, uint32_t debugcause)
 {
     static const char *sdesc[] = {
         "PC",   "PS",   "A0",   "A1",
@@ -80,45 +98,89 @@ static inline void panic_frame(XtExcFrame *frame)
         "LoadProhibited", "StoreProhibited",
     };
 
-    void *i_lr = (void *)frame->a0;
-    void *i_pc = (void *)frame->pc;
-    void *i_sp = (void *)frame->a1;
+    void *i_lr = (void *)(uintptr_t)frame->a0;
+    void *i_pc = (void *)(uintptr_t)frame->pc;
+    void *i_sp = (void *)(uintptr_t)frame->a1;
 
     void *o_pc;
     void *o_sp;
 
+    (void)nmi_cnt;
+    (void)debugcause;
+
+    if (!wdt) {
 #ifdef CONFIG_FREERTOS_WATCHPOINT_END_OF_STACK
-    if (frame->exccause == 1) {
-        uint32_t reason = soc_debug_reason();
-
-        if (reason & XCHAL_DEBUGCAUSE_DBREAK_MASK) {
+        if (frame->exccause == 1 && (debugcause & XCHAL_DEBUGCAUSE_DBREAK_MASK)) {
             char name[configMAX_TASK_NAME_LEN];
+            TaskHandle_t tcb = xTaskGetCurrentTaskHandle();
+            const char *task_name = NULL;
 
-            strncpy(name, pcTaskGetTaskName(NULL), configMAX_TASK_NAME_LEN);
-            ets_printf("Stack canary watchpoint triggered (%s)\n", name);
-        }
-    } else
-#endif
-    {
-        const char *reason = frame->exccause < 30 ? edesc[frame->exccause] : "unknown";
-        const uint32_t *regs = (const uint32_t *)frame;
-
-        PANIC("Guru Meditation Error: Core  0 panic'ed (%s). Exception was unhandled.\r\n", reason);
-        PANIC("Core 0 register dump:\n");
-
-        for (int i = 0; i < 20; i += 4) {
-            for (int j = 0; j < 4; j++) {
-                PANIC("%-8s: 0x%08x  ", sdesc[i + j], regs[i + j + 1]);
+            if (tcb != NULL && IS_DRAM(tcb) && ((uintptr_t)tcb & 3u) == 0u) {
+                task_name = pcTaskGetTaskName(tcb);
             }
-            PANIC("\r\n");
+            if (task_name != NULL && IS_DRAM(task_name) &&
+                (uintptr_t)task_name <= (DRAM_BASE + DRAM_SIZE - configMAX_TASK_NAME_LEN)) {
+                strncpy(name, task_name, sizeof(name) - 1);
+                name[sizeof(name) - 1] = '\0';
+            } else {
+                name[0] = '?';
+                name[1] = '\0';
+            }
+            PANIC("Stack canary watchpoint triggered (%s)\r\n", name);
+        } else
+#endif
+        if (frame->exccause == 1 &&
+            (debugcause & (XCHAL_DEBUGCAUSE_BREAK_MASK | XCHAL_DEBUGCAUSE_BREAKN_MASK))) {
+            PANIC("Guru Meditation Error: Core  0 panic'ed (DebugException). Exception was unhandled.\r\n");
+        } else {
+            const char *reason = (unsigned long)frame->exccause < 30u ? edesc[frame->exccause] : "unknown";
+            PANIC("Guru Meditation Error: Core  0 panic'ed (%s). Exception was unhandled.\r\n", reason);
         }
     }
 
+    const uint32_t *regs = (const uint32_t *)frame;
+    const int reg_count = wdt ? 19 : 20;
+
+    PANIC("Core 0 register dump:\n");
+    for (int i = 0; i < reg_count; i += 4) {
+        for (int j = 0; j < 4 && (i + j) < reg_count; j++) {
+            PANIC("%-8s: 0x%08x  ", sdesc[i + j], (unsigned)regs[i + j + 1]);
+        }
+        PANIC("\r\n");
+    }
+
+#ifndef CONFIG_ESP_PANIC_NESTED_NMI_BACKTRACE
+    if (wdt && nmi_cnt > 1) {
+        PANIC("\r\nBacktrace skipped (nested NMI stack)\r\n");
+        return;
+    }
+#endif
+
     PANIC("\r\nBacktrace: %p:%p ", i_pc, i_sp);
-    while(xt_retaddr_callee(i_pc, i_sp, i_lr, &o_pc, &o_sp)) {
+    for (int depth = 0; depth < (PANIC_BACKTRACE_MAX_DEPTH - 1); depth++) {
+        if (!IS_DRAM(i_sp) || ((uintptr_t)i_sp & 3u) != 0u) {
+            break;
+        }
+        if (!xt_retaddr_callee(i_pc, i_sp, i_lr, &o_pc, &o_sp)) {
+            break;
+        }
+        if (!IS_DRAM(o_sp) || ((uintptr_t)o_sp & 3u) != 0u) {
+            break;
+        }
+        if (depth == 0) {
+            if ((uintptr_t)o_sp < (uintptr_t)i_sp ||
+                (o_sp == i_sp && o_pc == i_pc)) {
+                break;
+            }
+        } else {
+            if ((uintptr_t)o_sp <= (uintptr_t)i_sp) {
+                break;
+            }
+        }
         PANIC("%p:%p ", o_pc, o_sp);
         i_pc = o_pc;
         i_sp = o_sp;
+        i_lr = NULL;
     }
     PANIC("\r\n");
 }
@@ -159,7 +221,9 @@ static void esp_panic_reset(void)
 
 void panicHandler(void *frame, int wdt)
 {
+    uint32_t debugcause = panic_disarm_watchpoint_and_get_debugcause();
     extern int _chip_nmi_cnt;
+    const int nmi_cnt = _chip_nmi_cnt;
 
     _chip_nmi_cnt = 0;
 
@@ -169,26 +233,114 @@ void panicHandler(void *frame, int wdt)
         REG_WRITE(INT_ENA_WDEV, 0);
     } while (REG_READ(INT_ENA_WDEV) != 0);
 
-#ifdef ESP_PANIC_PRINT
-    if (wdt) {
-        PANIC("Task watchdog got triggered.\r\n\r\n");
+    (void)frame;
+    (void)wdt;
+    (void)debugcause;
+    (void)nmi_cnt;
+
+    uint8_t depth = s_in_panic;
+    if (depth < 255u) {
+        depth++;
+        s_in_panic = depth;
     }
 
-    panic_frame(frame);
+    if (depth >= 3u) {
+#ifdef ESP_PANIC_REBOOT
+        esp_panic_reset();
+#else
+        while (1) {
+            esp_task_wdt_reset();
+        }
+#endif
+    } else if (depth == 2u) {
+#if defined(ESP_PANIC_GDBSTUB)
+        extern void esp_gdbstub_panic_handler(void *frame) __attribute__((noreturn));
+        const int frame_valid = (frame != NULL && IS_DRAM(frame) &&
+                                 ((uintptr_t)frame & 3u) == 0u &&
+                                 (uintptr_t)frame <= (DRAM_BASE + DRAM_SIZE - sizeof(XtExcFrame)));
+        if (frame_valid) {
+            esp_gdbstub_panic_handler(frame);
+        }
+        while (1) {
+            esp_task_wdt_reset();
+        }
+#elif defined(ESP_PANIC_PRINT)
+        const int frame_valid = (frame != NULL && IS_DRAM(frame) &&
+                                 ((uintptr_t)frame & 3u) == 0u &&
+                                 (uintptr_t)frame <= (DRAM_BASE + DRAM_SIZE - sizeof(XtExcFrame)));
+        if (frame_valid) {
+            const XtExcFrame *f = (const XtExcFrame *)frame;
+            PANIC("\r\nNested panic (exccause=%u, pc=%p, a0=%p, a1=%p) -- halting.\r\n",
+                  wdt ? 0u : (unsigned)f->exccause,
+                  (void *)(uintptr_t)f->pc,
+                  (void *)(uintptr_t)f->a0,
+                  (void *)(uintptr_t)f->a1);
+        } else {
+            PANIC("\r\nNested panic (invalid frame=%p) -- halting.\r\n", frame);
+        }
+#ifdef ESP_PANIC_REBOOT
+        esp_panic_reset();
+#else
+        while (1) {
+            esp_task_wdt_reset();
+        }
+#endif
+#else /* CONFIG_ESP_PANIC_SILENT_REBOOT */
+        esp_panic_reset();
+#endif
+    } else {
+#if defined(ESP_PANIC_PRINT) || defined(ESP_PANIC_GDBSTUB)
+        const size_t min_frame_sz = wdt ? XT_STK_FRMSZ : sizeof(XtExcFrame);
+        const int frame_valid = (frame != NULL && IS_DRAM(frame) &&
+                                 ((uintptr_t)frame & 3u) == 0u &&
+                                 (uintptr_t)frame <= (DRAM_BASE + DRAM_SIZE - min_frame_sz));
+#endif
+
+#ifdef ESP_PANIC_PRINT
+        if (wdt) {
+            PANIC("Task watchdog got triggered.\r\n\r\n");
+        }
+
+        if (frame_valid) {
+            panic_frame((XtExcFrame *)frame, wdt, nmi_cnt, debugcause);
+        } else {
+            PANIC("Invalid panic frame (%p)\r\n", frame);
+        }
 #endif
 
 #ifdef ESP_PANIC_REBOOT
-    esp_panic_reset();
+        esp_panic_reset();
 #elif defined(ESP_PANIC_GDBSTUB)
-    extern void esp_gdbstub_panic_handler(void *frame);
+        extern void esp_gdbstub_panic_handler(void *frame) __attribute__((noreturn));
 
-    PANIC("Entering gdb stub now.\r\n");
-    esp_gdbstub_panic_handler(frame);
+        if (frame_valid) {
+            PANIC("Entering gdb stub now.\r\n");
+            if (wdt) {
+                union {
+                    XtExcFrame exc;
+                    uint32_t words[sizeof(XtExcFrame) / sizeof(uint32_t)];
+                } gdb_frame;
+                const uint32_t *src = (const uint32_t *)frame;
+
+                for (size_t i = 0; i < XT_STK_FRMSZ / sizeof(uint32_t); i++) {
+                    gdb_frame.words[i] = src[i];
+                }
+                gdb_frame.exc.exccause = 0;
+                gdb_frame.exc.excvaddr = 0;
+                esp_gdbstub_panic_handler(&gdb_frame.exc);
+            } else {
+                esp_gdbstub_panic_handler(frame);
+            }
+        }
+        while (1) {
+            esp_task_wdt_reset();
+        }
 #else
-    while (1) {
-        esp_task_wdt_reset();
-    }
+        while (1) {
+            esp_task_wdt_reset();
+        }
 #endif
+    }
 }
 
 static void esp_error_check_failed_print(const char *msg, esp_err_t rc, const char *file, int line, const char *function, const char *expression)
@@ -197,7 +349,7 @@ static void esp_error_check_failed_print(const char *msg, esp_err_t rc, const ch
 #ifdef CONFIG_ESP_ERR_TO_NAME_LOOKUP
     PANIC(" (%s)", esp_err_to_name(rc));
 #endif //CONFIG_ESP_ERR_TO_NAME_LOOKUP
-    PANIC(" at 0x%08x\n", (intptr_t)__builtin_return_address(0) - 3);
+    PANIC(" at 0x%08x\n", (unsigned)((uintptr_t)__builtin_return_address(0) - 3u));
 
     // ESP8266 put main FreeRTOS code at flash
     //if (spi_flash_cache_enabled()) { // strings may be in flash cache

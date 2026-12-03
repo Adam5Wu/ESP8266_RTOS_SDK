@@ -101,12 +101,14 @@ _xt_int_exit:
     movi    a2,  pxCurrentTCB
     l32i    a2,  a2,  0
     l32i    a2,  a2,  48
+    addi    a2,  a2,  7
     movi    a4,  ~(0x7)
     and     a4,  a4,  a2
     wsr     a4,  dbreaka0
 
     movi    a3,  0x80000038
     wsr     a3,  dbreakc0
+    dsync
 #endif
 
     /*
@@ -245,12 +247,14 @@ _xt_enter_first_task:
     movi    a2,  pxCurrentTCB
     l32i    a2,  a2,  0
     l32i    a2,  a2,  48
+    addi    a2,  a2,  7
     movi    a4,  ~(0x7)
     and     a4,  a4,  a2
     wsr     a4,  dbreaka0
 
     movi    a3,  0x80000038
     wsr     a3,  dbreakc0
+    dsync
 #endif
 
     movi    a14, pxCurrentTCB

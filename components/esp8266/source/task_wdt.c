@@ -62,7 +62,11 @@ static void nmi_panic_wd(void)
     if (_chip_nmi_cnt == 1) {
         p = (uint32_t *)&_chip_nmi_stk[512];
     } else {
+#ifdef CONFIG_ESP_PANIC_NESTED_NMI_BACKTRACE
+        p = (uint32_t *)&_chip_nmi_stk[512 + 124 + 512];
+#else
         p = (uint32_t *)&_chip_nmi_stk[512 + 124 + 256];
+#endif
     }
 
     panicHandler(p - 1, 1);
@@ -93,7 +97,7 @@ static void IRAM_ATTR nmi_check_wd(void)
             break;
         case 1:
             s_nmi_wd_state = 2;
-            nmi_set_wd_time(NMI_WD_TOTAL_PERIOD - NMI_WD_CHECK_PERIOD);
+            nmi_set_wd_time(NMI_WD_TOTAL_PERIOD - (3 * NMI_WD_CHECK_PERIOD));
             break;
         case 2:
             Cache_Read_Enable_New();

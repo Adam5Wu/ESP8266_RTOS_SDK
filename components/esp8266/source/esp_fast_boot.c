@@ -80,10 +80,16 @@ void IRAM_ATTR esp_fast_boot_restart_app(uint32_t image_start, uint32_t entry_ad
         register uint32_t r_start __asm__("a2") = image_start;
         register uint32_t r_entry __asm__("a3") = entry_addr;
         register uint32_t r_sp __asm__("a4") = sp;
+        uint32_t tmp;
         __asm__ __volatile__(
-            "mov    a1, %2\n"
-            "jx     %1\n"
-            : : "a"(r_start), "a"(r_entry), "a"(r_sp) : "memory"
+            "movi   %0, 0\n"
+            "wsr    %0, dbreakc0\n"
+            "dsync\n"
+            "mov    a1, %3\n"
+            "jx     %2\n"
+            : "=&a"(tmp)
+            : "a"(r_start), "a"(r_entry), "a"(r_sp)
+            : "memory"
         );
     }
     __builtin_unreachable();

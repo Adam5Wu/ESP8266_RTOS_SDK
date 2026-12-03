@@ -94,7 +94,11 @@ STRUCT_END(HighPriFrame)
 
 
 #define PRI_N_STACK_SIZE     512    /* default to 1 kB stack for each level-N handling */
-#define PRI_N_STACK_SIZE2    256    /* default to 1 kB stack for each level-N handling */
+#ifdef CONFIG_ESP_PANIC_NESTED_NMI_BACKTRACE
+#define PRI_N_STACK_SIZE2    512    /* 512 B stack for nested level-N handling + backtrace */
+#else
+#define PRI_N_STACK_SIZE2    256    /* 256 B stack for nested level-N handling (no backtrace) */
+#endif
 
 #define PANIC_STK_FRMSZ      (XT_STK_FRMSZ + 0x10)
 
