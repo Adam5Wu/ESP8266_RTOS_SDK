@@ -12,6 +12,7 @@
 # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 # See the License for the specific language governing permissions and
 # limitations under the License.
+# Modified 2026 Adam5Wu (ESP8266_RTOS_SDK GCC 16 / OSS port)
 #
 
 import collections
@@ -92,7 +93,7 @@ class PlacementRule():
         if not other.is_more_specific_rule_of(self):
             return
 
-        for section in self.get_sections_intersection(other):
+        for section in sorted(self.get_sections_intersection(other)):
             if(other.specificity == PlacementRule.SYMBOL_SPECIFICITY):
                 # If this sections has not been expanded previously, expand now and keep track.
                 previously_expanded = self.sections[section].expanded.content
@@ -169,8 +170,11 @@ class PlacementRule():
             exclusion_string = None
 
             if exclusions:
-                exclusion_string = " ".join(map(lambda e: "*" + e.archive + (":" + e.obj + ".*" if e.obj else ""), exclusions))
-                exclusion_string = "EXCLUDE_FILE(" + exclusion_string + ")"
+                exclusion_entries = sorted(
+                    "*" + e.archive + (":" + e.obj + ".*" if e.obj else "")
+                    for e in exclusions
+                )
+                exclusion_string = "EXCLUDE_FILE(" + " ".join(exclusion_entries) + ")"
             else:
                 exclusion_string = ""
 
@@ -269,7 +273,7 @@ class GenerationModel:
             section_entries = []
 
             for section in sections:
-                section_entries.extend(section.entries)
+                section_entries.extend(sorted(section.entries))
 
             rule = PlacementRule(archive, obj, symbol, section_entries, target)
 
@@ -280,10 +284,11 @@ class GenerationModel:
         scheme_dictionary = collections.defaultdict(dict)
 
         # Collect sections into buckets based on target name
-        for scheme in self.schemes.values():
+        for scheme_name in sorted(self.schemes.keys()):
+            scheme = self.schemes[scheme_name]
             sections_bucket = collections.defaultdict(list)
 
-            for (sections_name, target_name) in scheme.entries:
+            for (sections_name, target_name) in sorted(scheme.entries):
                 # Get the sections under the bucket 'target_name'. If this bucket does not exist
                 # is is created automatically
                 sections_in_bucket = sections_bucket[target_name]
@@ -316,7 +321,7 @@ class GenerationModel:
                 # targets. Raise exception.
                 if intersection:
                     scheme = self.schemes[scheme_name]
-                    message = "Sections " + str(intersection) + " mapped to multiple targets."
+                    message = "Sections " + str(sorted(intersection)) + " mapped to multiple targets."
                     raise GenerationException(message, scheme)
 
         return scheme_dictionary
@@ -333,10 +338,14 @@ class GenerationModel:
         all_mapping_rules = collections.defaultdict(list)
 
         # Generate rules based on mapping fragments
-        for mapping in self.mappings.values():
+        for mapping_name in sorted(self.mappings.keys()):
+            mapping = self.mappings[mapping_name]
             archive = mapping.archive
             mapping_rules = all_mapping_rules[archive]
-            for (obj, symbol, scheme_name) in mapping.entries:
+            for (obj, symbol, scheme_name) in sorted(
+                mapping.entries,
+                key=lambda e: (e[0] is not None, e[0] or "", e[1] is not None, e[1] or "", e[2] is not None, e[2] or "")
+            ):
                 try:
                     if not (obj == Mapping.MAPPING_ALL_OBJECTS and symbol is None and
                             scheme_name == GenerationModel.DEFAULT_SCHEME):
@@ -346,12 +355,12 @@ class GenerationModel:
                     raise GenerationException(message, mapping)
 
         # Detect rule conflicts
-        for mapping_rules in all_mapping_rules.items():
-            self._detect_conflicts(mapping_rules)
+        for archive in sorted(all_mapping_rules.keys()):
+            self._detect_conflicts((archive, all_mapping_rules[archive]))
 
         # Add exclusions
-        for mapping_rules in all_mapping_rules.values():
-            self._create_exclusions(mapping_rules, default_rules, sections_infos)
+        for archive in sorted(all_mapping_rules.keys()):
+            self._create_exclusions(all_mapping_rules[archive], default_rules, sections_infos)
 
         # Add the default rules grouped by target
         for default_rule in default_rules:
@@ -359,9 +368,9 @@ class GenerationModel:
             if default_rule.get_section_names():
                 existing_rules.append(default_rule)
 
-        for mapping_rules in all_mapping_rules.values():
+        for archive in sorted(all_mapping_rules.keys()):
             # Add the mapping rules grouped by target
-            for mapping_rule in mapping_rules:
+            for mapping_rule in all_mapping_rules[archive]:
                 existing_rules = placement_rules[mapping_rule.target]
                 if mapping_rule.get_section_names():
                     existing_rules.append(mapping_rule)
@@ -379,7 +388,7 @@ class GenerationModel:
 
                 if intersections and rule_a.maps_same_entities_as(rule_b):
                     rules_string = str([str(rule_a), str(rule_b)])
-                    message = "Rules " + rules_string + " map sections " + str(list(intersections)) + " into multiple targets."
+                    message = "Rules " + rules_string + " map sections " + str(sorted(intersections)) + " into multiple targets."
                     raise GenerationException(message)
 
     def _create_extra_rules(self, rules):
@@ -391,14 +400,14 @@ class GenerationModel:
         extra_rules = dict()
 
         for symbol_specific_rule in symbol_specific_rules:
-            extra_rule_candidate = {s: None for s in symbol_specific_rule.get_section_names()}
+            extra_rule_candidate = {s: None for s in sorted(symbol_specific_rule.get_section_names())}
 
             super_rules = filter(lambda r: symbol_specific_rule.is_more_specific_rule_of(r), rules_to_process)
 
             # Take a look at the existing rules that are more general than the current symbol-specific rule.
             # Only generate an extra rule if there is no existing object specific rule for that section
             for super_rule in super_rules:
-                intersections = symbol_specific_rule.get_sections_intersection(super_rule)
+                intersections = sorted(symbol_specific_rule.get_sections_intersection(super_rule))
                 for intersection in intersections:
                     if super_rule.specificity != PlacementRule.OBJECT_SPECIFICITY:
                         extra_rule_candidate[intersection] = super_rule
@@ -422,7 +431,7 @@ class GenerationModel:
                         extra_rule = PlacementRule(symbol_specific_rule.archive, symbol_specific_rule.obj, None, [section], section_rule.target)
                         extra_rules[extra_rules_key] = extra_rule
 
-        return extra_rules.values()
+        return [extra_rules[k] for k in sorted(extra_rules.keys())]
 
     def _create_exclusions(self, mapping_rules, default_rules, sections_info):
         rules = list(default_rules)
