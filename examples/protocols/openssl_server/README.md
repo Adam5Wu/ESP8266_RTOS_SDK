@@ -17,10 +17,10 @@
     Use ca2.pem in openssl s_client -CAfile option.
 
 2. Compile and download
-    - run `make menuconfig`
+    - run `idf.py menuconfig`
         - Modify SSID and PASSWORD under menu "Example Configuration".
         Make sure that the computer and ESP8266 are in the same local area network.
-    - run `make flash monitor`
+    - run `idf.py -p PORT build flash monitor`
 
 3. Find server ip address in ESP8266 UART log, such as:`ip:192.168.3.6,mask:255.255.255.0,gw:192.168.3.1`.
 

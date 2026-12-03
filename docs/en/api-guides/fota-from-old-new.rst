@@ -130,24 +130,26 @@ If users want to connect to the original AP of old SDK, then configurate as foll
         [*] Connect to the original AP 
 
 
-5. Build the project
+6. Build the project
 ^^^^^^^^^^^^^^^^^^^^
 
-Input following command to start building::
+.. note::
 
-    make ota
+    The legacy GNU Make ``make ota`` target has been retired alongside ``make/project.mk``. For standard v3+ OTA builds, use ``idf.py build``. ``tools/pack_fw.py`` remains in the tree only as a legacy Python 2 utility for v2-to-v3 firmware packing and is not wired into the CMake build system.
 
-After compiling, the final firmware "ota.v2_to_v3.ota.bin" will be generated. Then users can download and update to this new firmware when running an old SDK OTA application.
+Input the following command to build standard OTA firmware::
 
-- Note: The finally firmware's name mentioned above will be as "xxx.v2_to_v3.ota.bin", "xxx" is the name of your project.
+    idf.py build
 
-4. Start HTTP Server
+When packing a legacy v2-to-v3 OTA image with ``tools/pack_fw.py``, the resulting firmware name uses the pattern ``xxx.v2_to_v3.ota.bin``, where ``xxx`` is the name of your project.
+
+7. Start HTTP Server
 ^^^^^^^^^^^^^^^^^^^^
 
 ::
 
     cd build
-    python -m SimpleHTTPServer 8070
+    python3 -m http.server 8070
 
 
 Note
@@ -167,4 +169,4 @@ Inheritance Data
 Users can perfer to the source code :example_file:`system/ota/native_ota/2+MB_flash/new_to_new_with_old/main/ota_example_main.c` to check
 how to load original AP's information.
 
-See structure **old_sysconf** in the file of :component_file:`esp8266/include/internal/esp_system_internal.h` for the organization of this information.
+See structure **old_sysconf** in the file of :component_file:`esp8266/include/esp_private/esp_system_internal.h` for the organization of this information.

@@ -21,22 +21,14 @@ This example does not require any special hardware, and can be run on any common
 
 ### Configure the project
 
-If using Make based build system, run `make menuconfig` and set serial port under Serial Flasher Options.
-
-If using CMake based build system, no configuration is required.
+No configuration is required (or run `idf.py menuconfig` to customize options).
 
 ### Build and flash
 
-Build the project and flash it to the board, then run monitor tool to view serial output:
+Build the project and flash it to the board, then run monitor tool to view serial output (replace `PORT` with serial port name):
 
 ```
-make -j4 flash monitor
-```
-
-Or, for CMake based build system (replace PORT with serial port name):
-
-```
-idf.py -p PORT flash monitor
+idf.py -p PORT build flash monitor
 ```
 
 (To exit the serial monitor, type ``Ctrl-]``.)
@@ -59,4 +51,4 @@ I (19584) example: Read from file: 'Hello World!'
 I (19584) example: SPIFFS unmounted
 ```
 
-To erase the contents of SPIFFS partition, run `make erase_flash` command (or `idf.py erase_flash`, if using CMake build system). Then upload the example again as described above.
+To erase the contents of SPIFFS partition, run `idf.py -p PORT erase_flash` command. Then upload the example again as described above.

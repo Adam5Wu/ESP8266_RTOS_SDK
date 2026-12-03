@@ -17,7 +17,7 @@ An app running on ESP8266 can upgrade itself by downloading a new app "image" bi
 
 In this example, the ESP8266 has 3 images in flash: factory, OTA_0, OTA_1. Each of these is a self-contained partition. The number of OTA image partition is determined by the partition table layout.
 
-Flashing the example over serial with "make flash" updates the factory app image. On first boot, the bootloader loads this factory app image which then performs an OTA update (triggered in the example code). The update downloads a new image from a HTTPS server and saves it into the OTA_0 partition. At this point the example code updates the ota_data partition to indicate the new app partition, and resets. The bootloader reads ota_data, determines the new OTA image has been selected, and runs it.
+Flashing the example over serial with `idf.py -p PORT build flash` updates the factory app image. On first boot, the bootloader loads this factory app image which then performs an OTA update (triggered in the example code). The update downloads a new image from a HTTPS server and saves it into the OTA_0 partition. At this point the example code updates the ota_data partition to indicate the new app partition, and resets. The bootloader reads ota_data, determines the new OTA image has been selected, and runs it.
 
 
 ## Workflow
@@ -37,7 +37,7 @@ Build the example:
 
 ```
 cd $IDF_PATH/examples/get-started/hello_world
-make
+idf.py build
 cd build
 ```
 
@@ -74,7 +74,7 @@ If you have any firewall software running that will block incoming access to por
 
 ### Step 4: Build OTA Example
 
-Change back to the OTA example directory, and type `make menuconfig` to configure the OTA example. Under the "Example Configuration" submenu, fill in the following details:
+Change back to the OTA example directory, and type `idf.py menuconfig` to configure the OTA example. Under the "Example Configuration" submenu, fill in the following details:
 
 * WiFi SSID & Password
 * Firmware Upgrade URL. The URL will be look like this:
@@ -86,15 +86,15 @@ for e.g,
 https://192.168.0.3:8070/hello_world.bin
 ```
 
-Save your changes, and type `make` to build the example.
+Save your changes, and type `idf.py build` to build the example.
 
 ### Step 5: Flash OTA Example
 
-When flashing, use the `make flash` to flash the factory image. This command will find if partition table has ota_data partition (as in our case) then ota_data will erase to initial. 
+When flashing, use `idf.py -p PORT flash` to flash the factory image. This command will find if partition table has ota_data partition (as in our case) then ota_data will erase to initial.
 It allows to run the newly loaded app from a factory partition.
 
 ```
-make flash
+idf.py -p PORT build flash monitor
 ```
 
 ### Step 6: Run the OTA Example
@@ -124,7 +124,7 @@ When the example starts up, it will print "Starting OTA example..." then:
 
 If you see this error then check that the configured (and actual) flash size is large enough for the partitions in the partition table. The default "two OTA slots" partition table only works with 4MB flash size. To use OTA with smaller flash sizes, create a custom partition table CSV (look in components/partition_table) and configure it in menuconfig.
 
-If changing partition layout, it is usually wise to run "make erase_flash" between steps.
+If changing partition layout, it is usually wise to run `idf.py -p PORT erase_flash` between steps.
 
 ### Error "mbedtls error: 0x7200"
         

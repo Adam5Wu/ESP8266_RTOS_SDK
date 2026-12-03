@@ -66,7 +66,7 @@ One ESP8266 development board should be flashed with modbus_master example and c
 ### Configure the application
 Start the command below to setup configuration:
 ```
-make menuconfig
+idf.py menuconfig
 ```
 
 The communication parameters of Modbus stack allow to configure it appropriately but usually it is enough to use default settings.
@@ -93,7 +93,7 @@ Other option is to have the modbus_slave example application flashed into ESP826
 ### Build and flash software of master device
 Build the project and flash it to the board, then run monitor tool to view serial output:
 ```
-make flash monitor
+idf.py -p PORT build flash monitor
 ```
 
 (To exit the serial monitor, type ``Ctrl-]``.)

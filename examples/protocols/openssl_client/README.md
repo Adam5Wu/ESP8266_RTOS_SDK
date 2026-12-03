@@ -19,11 +19,11 @@
 2. Run `openssl s_server -CAfile ca.pem -cert server.pem -key server.key -verify 1 -tls1_2 -accept 443` in ./main directory to start server on your PC and wait for ESP8266 client to connect it.
 
 3. Compile and download
-    - run `make menuconfig`
+    - run `idf.py menuconfig`
         - Modify SSID and PASSWORD under menu "Example Configuration".
         Make sure that the computer and ESP8266 are in the same local area network.
         - Modify TARGET_NAME and TARGET_PORT under menu "Example Configuration".
-    - run `make flash monitor`
+    - run `idf.py -p PORT build flash monitor`
 
 **ATTENTION**
 

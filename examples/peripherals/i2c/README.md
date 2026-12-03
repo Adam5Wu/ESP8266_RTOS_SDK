@@ -21,10 +21,10 @@
 ### Configure the project
 
 ```
-make menuconfig
+idf.py menuconfig
 ```
 
-* Set serial port under Serial Flasher Options.
+* Pass your serial port via `-p PORT` when flashing/monitoring.
 
 
 ### Build and Flash
@@ -32,7 +32,7 @@ make menuconfig
 Build the project and flash it to the board, then run monitor tool to view serial output:
 
 ```
-make -j4 flash monitor
+idf.py -p PORT build flash monitor
 ```
 
 (To exit the serial monitor, type ``Ctrl-]``.)

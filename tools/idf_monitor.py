@@ -21,6 +21,8 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 #
+# Modified 2026 Adam5Wu (ESP8266_RTOS_SDK GCC 16 / OSS port)
+#
 # Contains elements taken from miniterm "Very simple serial terminal" which
 # is part of pySerial. https://github.com/pyserial/pyserial
 # (C)2002-2015 Chris Liechti <cliechti@gmx.net>
@@ -50,7 +52,6 @@ import serial.tools.miniterm as miniterm
 import threading
 import ctypes
 import types
-from distutils.version import StrictVersion
 from io import open
 
 key_description = miniterm.key_description
@@ -96,9 +97,40 @@ TAG_SERIAL_FLUSH = 2
 # regex matches an potential PC value (0x4xxxxxxx)
 MATCH_PCADDR = re.compile(r'0x4[0-9a-f]{7}', re.IGNORECASE)
 
-DEFAULT_TOOLCHAIN_PREFIX = "xtensa-lx106-elf-"
+DEFAULT_TOOLCHAIN_PREFIX = "xtensa-esp-elf-"
 
 DEFAULT_PRINT_FILTER = ""
+
+
+def _version_tuple(version_str):
+    m = re.match(
+        r"^\s*(\d+(?:\.\d+)*)(?:[-_.]?(dev|a|alpha|b|beta|c|rc|pre|preview)(\d*))?",
+        str(version_str),
+        re.IGNORECASE,
+    )
+    if not m:
+        return ((0,), (1,))
+    nums = [int(x) for x in m.group(1).split(".")]
+    while len(nums) > 1 and nums[-1] == 0:
+        nums.pop()
+    pre_tag = m.group(2)
+    if pre_tag:
+        tag_map = {
+            "dev": 0,
+            "a": 1,
+            "alpha": 1,
+            "b": 2,
+            "beta": 2,
+            "c": 3,
+            "rc": 3,
+            "pre": 3,
+            "preview": 3,
+        }
+        pre_num = int(m.group(3)) if m.group(3) else 0
+        pre_key = (0, tag_map[pre_tag.lower()], pre_num)
+    else:
+        pre_key = (1,)
+    return (tuple(nums), pre_key)
 
 
 class StoppableThread(object):
@@ -319,7 +351,7 @@ class Monitor(object):
             self.console.output = ANSIColorConverter(self.console.output)
             self.console.byte_output = ANSIColorConverter(self.console.byte_output)
 
-        if StrictVersion(serial.VERSION) < StrictVersion('3.3.0'):
+        if _version_tuple(serial.VERSION) < _version_tuple('3.3.0'):
             # Use Console.getkey implementation from 3.3.0 (to be in sync with the ConsoleReader._cancel patch above)
             def getkey_patched(self):
                 c = self.enc_stdin.read(1)

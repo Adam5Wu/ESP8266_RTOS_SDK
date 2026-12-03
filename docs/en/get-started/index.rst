@@ -2,14 +2,14 @@
 Get Started
 ***********
 
-This document is intended to help users set up the software environment for development of applications using hardware based on the Espressif ESP8266EX. Through a simple example we would like to illustrate how to use ESP8266\_RTOS\_SDK (ESP-IDF Style), including the menu based configuration, compiling the ESP8266\_RTOS\_SDK and firmware download to ESP8266EX boards. 
+This document is intended to help users set up the software environment for development of applications using hardware based on the Espressif ESP8266EX. Through a simple example we would like to illustrate how to use ESP8266\_RTOS\_SDK (ESP-IDF Style), including menu-based configuration, compiling ESP8266\_RTOS\_SDK projects with CMake (``idf.py``), and firmware download to ESP8266EX boards.
 
 Introduction
 ============
 
 The ESP8266EX microcontroller integrates a Tensilica L106 32-bit RISC processor, which achieves extra-low power consumption and reaches a maximum clock speed of 160 MHz. The Real-Time Operating System (RTOS) and Wi-Fi stack allow about 80% of the processing power to be available for user application programming and development.
 
-Espressif provides the basic hardware and software resources that help application developers to build their ideas around the ESP8266EX series hardware. The software development framework by Espressif is intended for rapidly developing Internet-of-Things (IoT) applications, with Wi-Fi, power management and several other system features. 
+Espressif provides the basic hardware and software resources that help application developers to build their ideas around the ESP8266EX series hardware. The software development framework is intended for rapidly developing Internet-of-Things (IoT) applications, with Wi-Fi, power management and several other system features.
 
 
 What You Need
@@ -17,10 +17,10 @@ What You Need
 
 To develop applications for ESP8266EX you need:
 
-* **PC** loaded with either Windows, Linux or Mac operating system
-* **Toolchain** to build the **Application** for ESP8266EX
-* **ESP8266\_RTOS\_SDK** that essentially contains API for ESP8266EX and scripts to operate the **Toolchain**
-* A text editor to write programs (**Projects**) in C, e.g. `Eclipse <https://www.eclipse.org/>`_
+* **PC** loaded with either Windows, Linux or macOS operating system
+* **Toolchain** (``xtensa-esp-elf-`` GCC 16.2.0) and **CMake** / **Ninja** to build the **Application** for ESP8266EX
+* **ESP8266\_RTOS\_SDK** that contains the API for ESP8266EX and build scripts (``idf.py``)
+* A text editor or IDE of your choice to write programs (**Projects**) in C (for PlatformIO integration, see `Adam5Wu/platform-espressif8266 <https://github.com/Adam5Wu/platform-espressif8266>`_)
 * The **ESP8266EX** board itself and a **USB cable** to connect it to the **PC**
 
 .. figure:: ../../_static/what-you-need.png
@@ -30,15 +30,12 @@ To develop applications for ESP8266EX you need:
 
     Development of applications for ESP8266EX
 
-Preparation of development environment consists of three steps:
+Preparation of development environment consists of two steps:
 
-1. Setup of **Toolchain**
-2. Getting of **ESP8266\_RTOS\_SDK** from GitHub
-3. Installation and configuration of **Eclipse**
+1. Setup of **Toolchain** and build prerequisites (CMake, Ninja, Python 3)
+2. Getting **ESP8266\_RTOS\_SDK** from GitHub and installing Python requirements
 
-You may skip the last step, if you prefer to use different editor.
-
-Having environment set up, you are ready to start the most interesting part - the application development. This process may be summarized in four steps:
+Having the environment set up, you are ready to start application development. This process may be summarized in four steps:
 
 1. Configuration of a **Project** and writing the code
 2. Compilation of the **Project** and linking it to build an **Application**
@@ -66,14 +63,14 @@ If you have different board, move to sections below.
 Setup Toolchain
 ===============
 
-The quickest way to start development with ESP8266EX is by installing a prebuilt toolchain. Pick up your OS below and follow provided instructions. 
+The quickest way to start development with ESP8266EX is by installing the prebuilt GCC 16.2 toolchain and build tools. Pick up your OS below and follow provided instructions.
 
 .. toctree::
     :hidden:
 
     Windows <windows-setup>
-    Linux <linux-setup> 
-    MacOS <macos-setup> 
+    Linux <linux-setup>
+    MacOS <macos-setup>
 
 +-------------------+-------------------+-------------------+
 | |windows-logo|    | |linux-logo|      | |macos-logo|      |
@@ -96,9 +93,9 @@ The quickest way to start development with ESP8266EX is by installing a prebuilt
 
 .. note::
 
-    We are using ``~/esp`` directory to install the prebuilt toolchain, ESP8266_RTOS_SDK and sample applications. You can use different directory, but need to adjust respective commands.
+    We are using ``~/esp`` directory to install the prebuilt toolchain, ESP8266_RTOS_SDK and sample applications. You can use a different directory, but adjust the respective commands accordingly.
 
-Depending on your experience and preferences, instead of using a prebuilt toolchain, you may want to customize your environment..
+Alternatively, for IDE-integrated builds, you can use PlatformIO with `Adam5Wu/platform-espressif8266 <https://github.com/Adam5Wu/platform-espressif8266>`_.
 
 Once you are done with setting up the toolchain then go to section :ref:`get-started-get-esp-idf`.
 
@@ -110,7 +107,7 @@ Get ESP8266\_RTOS\_SDK
 
 .. highlight:: bash
 
-Besides the toolchain (that contains programs to compile and build the application), you also need ESP8266 specific API / libraries. They are provided by Espressif in `ESP8266_RTOS_SDK repository <https://github.com/espressif/ESP8266_RTOS_SDK>`_.
+Besides the toolchain (that contains programs to compile and build the application), you also need ESP8266 specific API / libraries in `ESP8266_RTOS_SDK <https://github.com/Adam5Wu/ESP8266_RTOS_SDK>`_.
 
 .. include:: /_build/inc/git-clone.inc
 
@@ -120,24 +117,20 @@ Besides the toolchain (that contains programs to compile and build the applicati
 Setup Path to ESP8266\_RTOS\_SDK
 ================================
 
-The toolchain programs access ESP8266\_RTOS\_SDK using ``IDF_PATH`` environment variable. This variable should be set up on your PC, otherwise projects will not build. Setting may be done manually, each time PC is restarted. Another option is to set up it permanently by defining ``IDF_PATH`` in user profile.
+The build scripts access ESP8266\_RTOS\_SDK using the ``IDF_PATH`` environment variable (if unset, ``idf.py`` automatically infers it from its own location). Defining ``IDF_PATH`` in your user profile allows CMake and example projects to locate the SDK consistently.
 
 .. _get-started-get-packages:
 
 Install the Required Python Packages
 ====================================
 
-Python packages required by ESP8266\_RTOS\_SDK are located in the ``$IDF_PATH/requirements.txt`` file. You can install them by running::
+Python 3 packages required by ESP8266\_RTOS\_SDK are listed in ``$IDF_PATH/requirements.txt``. You can install them into your Python 3 environment or virtual environment by running::
 
-    python -m pip install --user -r $IDF_PATH/requirements.txt
+    python3 -m pip install --user -r $IDF_PATH/requirements.txt
 
 .. note::
 
-    Please invoke that version of the Python interpreter which you will be using with ESP8266_RTOS_SDK. The version of the
-    interpreter can be checked by running command ``python --version`` and depending on the result, you might want to
-    use ``python2``, ``python2.7`` or similar instead of ``python``, e.g.::
-
-        python2.7 -m pip install --user -r $IDF_PATH/requirements.txt
+    Always invoke ``idf.py`` using the Python 3 interpreter (or virtual environment) into which you installed ``requirements.txt``. On Windows, replace ``python3`` with ``python`` and ``$IDF_PATH`` with ``%IDF_PATH%`` if using Command Prompt.
 
 .. _get-started-start-project:
 
@@ -151,7 +144,7 @@ Copy :example:`get-started/hello_world` to ``~/esp`` directory::
     cd ~/esp
     cp -r $IDF_PATH/examples/get-started/hello_world .
 
-You can also find a range of example projects under the :idf:`examples` directory in ESP-IDF. These example project directories can be copied in the same way as presented above, to begin your own projects.
+You can also find a range of example projects under the :idf:`examples` directory in ESP8266_RTOS_SDK. These example project directories can be copied in the same way as presented above, to begin your own projects.
 
 .. important::
 
@@ -171,12 +164,12 @@ You are almost there. To be able to proceed further, connect ESP8266 board to PC
 Configure
 =========
 
-Being in terminal window, go to directory of ``hello_world`` application by typing ``cd ~/esp/hello_world``. Then start project configuration utility ``menuconfig``::
+In a terminal window, go to the directory of the ``hello_world`` application by typing ``cd ~/esp/hello_world``. Then start the project configuration utility ``menuconfig``::
 
     cd ~/esp/hello_world
-    make menuconfig
+    idf.py menuconfig
 
-If previous steps have been done correctly, the following menu will be displayed: 
+If previous steps have been done correctly, the following menu will be displayed:
 
 .. figure:: ../../_static/project-configuration.png
     :align: center
@@ -189,7 +182,7 @@ In the menu, navigate to ``Serial flasher config`` > ``Default serial port`` to 
 
 .. note::
 
-   On Windows, serial ports have names like COM1. On MacOS, they start with ``/dev/cu.``. On Linux, they start with ``/dev/tty``.
+   On Windows, serial ports have names like COM1. On macOS, they start with ``/dev/cu.``. On Linux, they start with ``/dev/tty``.
 
 Here are couple of tips on navigation and use of ``menuconfig``:
 
@@ -200,20 +193,17 @@ Here are couple of tips on navigation and use of ``menuconfig``:
 * Pressing ``?`` while highlighting a configuration item displays help about that item.
 * Type ``/`` to search the configuration items.
 
-.. note::
-
-    If you are **Arch Linux** user, navigate to ``SDK tool configuration`` and change the name of ``Python 2 interpreter`` from ``python`` to ``python2``.
-
-
 
 .. _get-started-build-flash:
 
 Build and Flash
 ===============
 
-Now you can build and flash the application. Run::
+Now you can build and flash the application. Run (replacing ``/dev/ttyUSB0`` with your serial port)::
 
-    make flash
+    idf.py -p /dev/ttyUSB0 flash
+
+(To build without flashing, run ``idf.py build``.)
 
 This will compile the application and all the ESP8266\_RTOS\_SDK components, generate bootloader, partition table, and application binaries, and flash these binaries to your ESP8266 board.
 
@@ -221,7 +211,6 @@ This will compile the application and all the ESP8266\_RTOS\_SDK components, gen
 
 ::
 
-    esptool.py v2.4.0
     Flashing binaries to serial port /dev/ttyUSB0 (app at offset 0x10000)...
     esptool.py v2.4.0
     Connecting....
@@ -247,50 +236,45 @@ This will compile the application and all the ESP8266\_RTOS\_SDK components, gen
 
 If there are no issues, at the end of build process, you should see messages describing progress of loading process. Finally, the end module will be reset and "hello_world" application will start.
 
-If you'd like to use the Eclipse IDE instead of running ``make``, check out the :doc:`Eclipse guide <eclipse-setup>`.
-
 
 .. _get-started-build-monitor:
 
 Monitor
 =======
 
-To see if "hello_world" application is indeed running, type ``make monitor``.
+To see if the "hello_world" application is indeed running, type ``idf.py -p /dev/ttyUSB0 monitor``::
 
-    $ make monitor
+    $ idf.py -p /dev/ttyUSB0 monitor
     MONITOR
     --- idf_monitor on /dev/ttyUSB0 74880 ---
     --- Quit: Ctrl+] | Menu: Ctrl+T | Help: Ctrl+T followed by Ctrl+H ---
 
     ets Jan  8 2013,rst cause:1, boot mode:(3,6)
 
-    load 0x40100000, len 4400, room 16 
+    load 0x40100000, len 4400, room 16
     0x40100000: _stext at ??:?
 
     tail 0
     chksum 0x6f
-    load 0x3ffe8408, len 3516, room 8 
+    load 0x3ffe8408, len 3516, room 8
     tail 4
     chksum 0x5d
     ...
 
-Several lines below, after start up and diagnostic log, you should see "SDK version: xxxxxxx" printed out by the application. ::
+Several lines below, after start up and diagnostic log, you should see "Hello world!" / "SDK version: ..." printed out by the application. ::
 
     ...
-    SDK version:v3.1-dev-311-g824cd8c8-dirty
+    Hello world!
 
-To exit the monitor use shortcut ``Ctrl+]``. 
+To exit the monitor use shortcut ``Ctrl+]``.
 
 .. note::
 
-    If instead of the messages above, you see a random garbage similar to::
+    If instead of the messages above, you see random garbage characters, check that the monitor baud rate matches your board's crystal / UART configuration (74880 baud for 26 MHz crystal or 115200 baud for 40 MHz crystal).
 
-        e���)(Xn@�y.!��(�PW+)��Hn9a؅/9�!�t5��P�~�k��e�ea�5�jA
-        ~zY��Y(1�,1�� e���)(Xn@�y.!Dr�zY(�jpi�|�+z5Ymvp
+To execute ``idf.py flash`` and ``idf.py monitor`` in one go, type ``idf.py -p /dev/ttyUSB0 flash monitor``.
 
-To execute ``make flash`` and ``make monitor`` in one go, type ``make flash monitor``.
-
-That's all what you need to get started with ESP8266! 
+That's all you need to get started with ESP8266!
 
 Now you are ready to try some other :idf:`examples`, or go right to developing your own applications.
 
@@ -298,38 +282,25 @@ Now you are ready to try some other :idf:`examples`, or go right to developing y
 Environment Variables
 =====================
 
-Some environment variables can be specified whilst calling ``make`` allowing users to **override arguments without needing to reconfigure them using** ``make menuconfig``.
+Some environment variables can be specified when calling ``idf.py`` allowing users to **override arguments without needing to reconfigure them using** ``idf.py menuconfig``.
 
-+-----------------+--------------------------------------------------------------+
-| Variables       | Description & Usage                                          |
-+=================+==============================================================+
-| ``ESPPORT``     | Overrides the serial port used in ``flash`` and ``monitor``. |
-|                 |                                                              |
-|                 | Examples: ``make flash ESPPORT=/dev/ttyUSB1``,               |
-|                 | ``make monitor ESPPORT=COM1``                                |
-+-----------------+--------------------------------------------------------------+
-| ``ESPBAUD``     | Overrides the serial baud rate when flashing the ESP32.      |
-|                 |                                                              |
-|                 | Example: ``make flash ESPBAUD=9600``                         |
-+-----------------+--------------------------------------------------------------+
-| ``MONITORBAUD`` | Overrides the serial baud rate used when monitoring.         |
-|                 |                                                              |
-|                 | Example: ``make monitor MONITORBAUD=9600``                   |
-+-----------------+--------------------------------------------------------------+
++-------------+-----------------------------------------------------------------------+
+| Variables   | Description & Usage                                                   |
++=============+=======================================================================+
+| ``ESPPORT`` | Overrides the default serial port used in ``flash`` and ``monitor``.  |
+|             |                                                                       |
+|             | Examples: ``ESPPORT=/dev/ttyUSB1 idf.py flash``,                      |
+|             | ``idf.py -p COM1 monitor``                                            |
++-------------+-----------------------------------------------------------------------+
+| ``ESPBAUD`` | Overrides the default serial baud rate when flashing the ESP8266.     |
+|             |                                                                       |
+|             | Examples: ``ESPBAUD=9600 idf.py flash``,                              |
+|             | ``idf.py -b 9600 flash``                                              |
++-------------+-----------------------------------------------------------------------+
 
 .. note::
-    Users can export environment variables (e.g. ``export ESPPORT=/dev/ttyUSB1``).
-    All subsequent calls of ``make`` within the same terminal session will use 
-    the exported value given that the variable is not simultaneously overridden.
-
-Related Documents
-=================
-
-.. toctree::
-    :maxdepth: 1
-
-    eclipse-setup
+    - Users can export environment variables (e.g. ``export ESPPORT=/dev/ttyUSB1``). All subsequent calls of ``idf.py`` within the same terminal session will use the exported value unless overridden on the command line (``-p`` / ``-b``).
+    - To change the serial monitor baud rate, configure ``Serial flasher config`` > ``'idf.py monitor' baud rate`` in ``idf.py menuconfig`` (or pass ``-b <BAUD>`` when calling ``tools/idf_monitor.py`` directly).
 
 .. _Stable version: https://github.com/espressif/ESP8266_RTOS_SDK/tree/master/docs/en
 .. _Releases page: https://github.com/espressif/ESP8266_RTOS_SDK/releases
-

@@ -14,17 +14,17 @@ In this example, we use IO5 to recv the nec infrared signal
 ### Configure the Project
 
 ```
-make menuconfig
+idf.py menuconfig
 ```
 
-* Set serial port under Serial Flasher Options.
+* Pass your serial port via `-p PORT` when flashing/monitoring.
 
 ### Build and Flash
 
 Build the project and flash it to the board, then run monitor tool to view serial output:
 
 ```
-make -j4 flash monitor
+idf.py -p PORT build flash monitor
 ```
 
 (To exit the serial monitor, type ``Ctrl-]``.)
@@ -77,7 +77,7 @@ If you have a logic analyzer, you can use a logic analyzer to grab online data. 
 
 * Program upload failure
 
-    * Hardware connection is not correct: run `make monitor`, and reboot your board to see if there are any output logs.
+    * Hardware connection is not correct: run `idf.py -p PORT monitor`, and reboot your board to see if there are any output logs.
     * The baud rate for downloading is too high: lower your baud rate in the `menuconfig` menu, and try again.
 
 For any technical queries, please open an [issue](https://github.com/espressif/ESP8266_RTOS_SDK/issues) on GitHub. We will get back to you soon.
