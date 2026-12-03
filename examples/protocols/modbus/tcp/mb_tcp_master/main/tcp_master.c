@@ -11,7 +11,9 @@
 // WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 // See the License for the specific language governing permissions and
 // limitations under the License.
+// Modified 2026 Adam5Wu (ESP8266_RTOS_SDK GCC 16 / OSS port)
 
+#include <inttypes.h>
 #include "string.h"
 #include "esp_log.h"
 #include "esp_system.h"
@@ -266,6 +268,7 @@ static char* master_get_slave_ip_str(mdns_ip_addr_t* address, mb_tcp_addr_type_t
     char* slave_ip_str = NULL;
 
     while (a) {
+#if CONFIG_LWIP_IPV6
         if ((a->addr.type == IPADDR_TYPE_V6) && (addr_type == MB_IPV6)) {
             if (-1 == asprintf(&slave_ip_str, IPV6STR, IPV62STR(a->addr.u_addr.ip6))) {
                 abort();
@@ -275,6 +278,13 @@ static char* master_get_slave_ip_str(mdns_ip_addr_t* address, mb_tcp_addr_type_t
                 abort();
             }
         }
+#else
+        if (addr_type == MB_IPV4) {
+            if (-1 == asprintf(&slave_ip_str, IPSTR, IP2STR(&(a->addr)))) {
+                abort();
+            }
+        }
+#endif
         if (slave_ip_str) {
             break;
         }
@@ -454,26 +464,29 @@ static void master_operation_func(void *arg)
                 if (err == ESP_OK) {
                     if ((param_descriptor->mb_param_type == MB_PARAM_HOLDING) ||
                         (param_descriptor->mb_param_type == MB_PARAM_INPUT)) {
-                        ESP_LOGI(MASTER_TAG, "Characteristic #%d %s (%s) value = %f (0x%x) read successful.",
+                        uint32_t raw_val = 0;
+                        memcpy(&raw_val, &value, sizeof(raw_val));
+                        ESP_LOGI(MASTER_TAG, "Characteristic #%d %s (%s) value = %f (0x%" PRIx32 ") read successful.",
                                         param_descriptor->cid,
                                         (char*)param_descriptor->param_key, 
                                         (char*)param_descriptor->param_units,
                                         value, 
-                                        *(uint32_t*)&value);
+                                        raw_val);
                         if (((value > param_descriptor->param_opts.max) ||
                             (value < param_descriptor->param_opts.min))) {
                                 alarm_state = true;
                                 break;
                         }
                     } else {
-                        uint16_t state = *(uint16_t*)&value;
+                        uint16_t state = 0;
+                        memcpy(&state, &value, sizeof(state));
                         const char* rw_str = (state & param_descriptor->param_opts.opt1) ? "ON" : "OFF";
                         ESP_LOGI(MASTER_TAG, "Characteristic #%d %s (%s) value = %s (0x%x) read successful.",
                                         param_descriptor->cid,
                                         (char*)param_descriptor->param_key, 
                                         (char*)param_descriptor->param_units,
                                         (const char*)rw_str,
-                                        *(uint16_t*)&value);
+                                        (unsigned int)state);
                         if (state & param_descriptor->param_opts.opt1) {
                             alarm_state = true;
                             break;
@@ -567,23 +580,23 @@ static esp_err_t master_init(void)
     MASTER_CHECK((master_handler != NULL), ESP_ERR_INVALID_STATE,
                                 "mb controller initialization fail.");
     MASTER_CHECK((err == ESP_OK), ESP_ERR_INVALID_STATE,
-                            "mb controller initialization fail, returns(0x%x).",
+                            "mb controller initialization fail, returns(0x%" PRIx32 ").",
                             (uint32_t)err);
 
     err = mbc_master_setup((void*)&comm_info);
     MASTER_CHECK((err == ESP_OK), ESP_ERR_INVALID_STATE,
-                            "mb controller setup fail, returns(0x%x).",
+                            "mb controller setup fail, returns(0x%" PRIx32 ").",
                             (uint32_t)err);
 
     err = mbc_master_set_descriptor(&device_parameters[0], num_device_parameters);
     MASTER_CHECK((err == ESP_OK), ESP_ERR_INVALID_STATE,
-                                "mb controller set descriptor fail, returns(0x%x).",
+                                "mb controller set descriptor fail, returns(0x%" PRIx32 ").",
                                 (uint32_t)err);
     ESP_LOGI(MASTER_TAG, "Modbus master stack initialized...");
 
     err = mbc_master_start();
     MASTER_CHECK((err == ESP_OK), ESP_ERR_INVALID_STATE,
-                            "mb controller start fail, returns(0x%x).",
+                            "mb controller start fail, returns(0x%" PRIx32 ").",
                             (uint32_t)err);
     vTaskDelay(5);
     return err;

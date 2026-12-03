@@ -16,6 +16,7 @@
 
 #include <stddef.h>
 #include <stdint.h>
+#include <sys/types.h>
 
 /**
  * This header file provides POSIX-compatible definitions of directory
@@ -37,7 +38,7 @@ typedef struct {
  * @brief Directory entry structure
  */
 struct dirent {
-    int d_ino;          /*!< file number */
+    ino_t d_ino;        /*!< file number */
     uint8_t d_type;     /*!< not defined in POSIX, but present in BSD and Linux */
 #define DT_UNKNOWN  0
 #define DT_REG      1

@@ -2,6 +2,7 @@
  * SPDX-FileCopyrightText: 2015-2021 Espressif Systems (Shanghai) CO LTD
  *
  * SPDX-License-Identifier: Apache-2.0
+ * Modified 2026 Adam5Wu (ESP8266_RTOS_SDK GCC 16 / OSS port)
  */
 
 #include "mdns.h"
@@ -977,20 +978,27 @@ static uint8_t _mdns_append_host_answer(uint8_t * packet, uint16_t * index, mdns
     uint8_t num_records = 0;
 
     while (addr != NULL) {
+#if CONFIG_LWIP_IPV6
         if (addr->addr.type == address_type) {
             if (address_type == IPADDR_TYPE_V4 &&
                 _mdns_append_a_record(packet, index, host->hostname, addr->addr.u_addr.ip4.addr, flush, bye) <= 0) {
                 break;
             }
-#if CONFIG_LWIP_IPV6
             if (address_type == IPADDR_TYPE_V6 &&
                 _mdns_append_aaaa_record(packet, index, host->hostname, (uint8_t *)addr->addr.u_addr.ip6.addr, flush,
                                          bye) <= 0) {
                 break;
             }
-#endif // CONFIG_LWIP_IPV6
             num_records++;
         }
+#else
+        if (address_type == IPADDR_TYPE_V4) {
+            if (_mdns_append_a_record(packet, index, host->hostname, addr->addr.addr, flush, bye) <= 0) {
+                break;
+            }
+            num_records++;
+        }
+#endif // CONFIG_LWIP_IPV6
         addr = addr->next;
     }
     return num_records;
@@ -1136,11 +1144,15 @@ static void _mdns_dispatch_tx_packet(mdns_tx_packet_t * p)
 
 #ifdef MDNS_ENABLE_DEBUG
     _mdns_dbg_printf("\nTX[%u][%u]: ", p->tcpip_if, p->ip_protocol);
+#if CONFIG_LWIP_IPV6
     if (p->dst.type == IPADDR_TYPE_V4) {
         _mdns_dbg_printf("To: " IPSTR ":%u, ", IP2STR(&p->dst.u_addr.ip4), p->port);
     } else {
         _mdns_dbg_printf("To: " IPV6STR ":%u, ", IPV62STR(p->dst.u_addr.ip6), p->port);
     }
+#else
+    _mdns_dbg_printf("To: " IPSTR ":%u, ", IP2STR(&p->dst), p->port);
+#endif
     mdns_debug_packet(packet, index);
 #endif
 
@@ -2662,10 +2674,10 @@ static bool _mdns_delegate_hostname_remove(const char * hostname)
 static bool _mdns_name_is_discovery(mdns_name_t * name, uint16_t type)
 {
     return (
-               (name->host && name->host[0] && !strcasecmp(name->host, "_services"))
-               && (name->service && name->service[0] && !strcasecmp(name->service, "_dns-sd"))
-               && (name->proto && name->proto[0] && !strcasecmp(name->proto, "_udp"))
-               && (name->domain && name->domain[0] && !strcasecmp(name->domain, MDNS_DEFAULT_DOMAIN))
+               (name->host[0] && !strcasecmp(name->host, "_services"))
+               && (name->service[0] && !strcasecmp(name->service, "_dns-sd"))
+               && (name->proto[0] && !strcasecmp(name->proto, "_udp"))
+               && (name->domain[0] && !strcasecmp(name->domain, MDNS_DEFAULT_DOMAIN))
                && type == MDNS_TYPE_PTR
            );
 }
@@ -3025,12 +3037,16 @@ void mdns_parse_packet(mdns_rx_packet_t * packet)
     mdns_search_once_t * search_result = NULL;
 
 #ifdef MDNS_ENABLE_DEBUG
-    _mdns_dbg_printf("\nRX[%u][%u]: ", packet->tcpip_if, (uint32_t)packet->ip_protocol);
+    _mdns_dbg_printf("\nRX[%u][%" PRIu32 "]: ", packet->tcpip_if, (uint32_t)packet->ip_protocol);
+#if CONFIG_LWIP_IPV6
     if (packet->src.type == IPADDR_TYPE_V4) {
         _mdns_dbg_printf("From: " IPSTR ":%u, To: " IPSTR ", ", IP2STR(&packet->src.u_addr.ip4), packet->src_port, IP2STR(&packet->dest.u_addr.ip4));
     } else {
         _mdns_dbg_printf("From: " IPV6STR ":%u, To: " IPV6STR ", ", IPV62STR(packet->src.u_addr.ip6), packet->src_port, IPV62STR(packet->dest.u_addr.ip6));
     }
+#else
+    _mdns_dbg_printf("From: " IPSTR ":%u, To: " IPSTR ", ", IP2STR(&packet->src), packet->src_port, IP2STR(&packet->dest));
+#endif
     mdns_debug_packet(data, len);
 #endif
 
@@ -3200,7 +3216,7 @@ void mdns_parse_packet(mdns_rx_packet_t * packet)
                 discovery = true;
             } else if (!name->sub && _mdns_name_is_ours(name)) {
                 ours = true;
-                if (name->service && name->service[0] && name->proto && name->proto[0]) {
+                if (name->service[0] && name->proto[0]) {
                     service = _mdns_get_service_item(name->service, name->proto, NULL);
                 }
             } else {
@@ -3439,8 +3455,12 @@ void mdns_parse_packet(mdns_rx_packet_t * packet)
 #endif
             else if (type == MDNS_TYPE_A) {
                 ip_addr_t ip;
+#if CONFIG_LWIP_IPV6
                 ip.type = IPADDR_TYPE_V4;
                 memcpy(&(ip.u_addr.ip4.addr), data_ptr, 4);
+#else
+                memcpy(&(ip.addr), data_ptr, 4);
+#endif
                 if (search_result) {
                     //check for more applicable searches (PTR & A/AAAA at the same time)
                     while (search_result) {
@@ -3459,7 +3479,11 @@ void mdns_parse_packet(mdns_rx_packet_t * packet)
                     } else if (!mdns_class) {
                         col = -1;
                     } else {
+#if CONFIG_LWIP_IPV6
                         col = _mdns_check_a_collision(&(ip.u_addr.ip4), packet->tcpip_if);
+#else
+                        col = _mdns_check_a_collision(&ip, packet->tcpip_if);
+#endif
                     }
                     if (col == 2) {
                         goto clear_rx_packet;
@@ -3715,12 +3739,16 @@ static mdns_ip_addr_t * _mdns_result_addr_create_ip(ip_addr_t * ip)
         return NULL;
     }
     memset(a, 0 , sizeof(mdns_ip_addr_t));
+#if CONFIG_LWIP_IPV6
     a->addr.type = ip->type;
     if (ip->type == IPADDR_TYPE_V6) {
         memcpy(a->addr.u_addr.ip6.addr, ip->u_addr.ip6.addr, 16);
     } else {
         a->addr.u_addr.ip4.addr = ip->u_addr.ip4.addr;
     }
+#else
+    a->addr.addr = ip->addr;
+#endif
     return a;
 }
 
@@ -3736,6 +3764,7 @@ static void _mdns_result_add_ip(mdns_result_t * r, ip_addr_t * ip)
 {
     mdns_ip_addr_t * a = r->addr;
     while (a) {
+#if CONFIG_LWIP_IPV6
         if (a->addr.type == ip->type) {
             if (a->addr.type == IPADDR_TYPE_V4 && a->addr.u_addr.ip4.addr == ip->u_addr.ip4.addr) {
                 return;
@@ -3744,6 +3773,11 @@ static void _mdns_result_add_ip(mdns_result_t * r, ip_addr_t * ip)
                 return;
             }
         }
+#else
+        if (a->addr.addr == ip->addr) {
+            return;
+        }
+#endif
         a = a->next;
     }
     a = _mdns_result_addr_create_ip(ip);
@@ -3763,9 +3797,13 @@ static void _mdns_search_result_add_ip(mdns_search_once_t * search, const char *
     mdns_result_t * r = NULL;
     mdns_ip_addr_t * a = NULL;
 
+#if CONFIG_LWIP_IPV6
     if ((search->type == MDNS_TYPE_A && ip->type == IPADDR_TYPE_V4)
       || (search->type == MDNS_TYPE_AAAA && ip->type == IPADDR_TYPE_V6)
       || search->type == MDNS_TYPE_ANY) {
+#else
+    if (search->type == MDNS_TYPE_A || search->type == MDNS_TYPE_ANY) {
+#endif
         r = search->result;
         while (r) {
             if (r->tcpip_if == tcpip_if && r->ip_protocol == ip_protocol) {
@@ -5005,12 +5043,12 @@ esp_err_t mdns_service_add_for_host(const char * instance, const char * service,
     while (_mdns_get_service_item(service, proto, hostname) == NULL) {
         uint32_t ticks_passed = xTaskGetTickCount() - start;
         if (ticks_passed >= timeout_ticks) {
-            ESP_LOGD(TAG, "Service add action timed out after %d ticks", ticks_passed);
+            ESP_LOGD(TAG, "Service add action timed out after %" PRIu32 " ticks", ticks_passed);
             return ESP_FAIL; // Timeout
         }
         vTaskDelay(MIN(10 / portTICK_RATE_MS, timeout_ticks - ticks_passed));
     }
-    ESP_LOGD(TAG, "Service add action completed after %d ticks", xTaskGetTickCount() - start);
+    ESP_LOGD(TAG, "Service add action completed after %" PRIu32 " ticks", (uint32_t)(xTaskGetTickCount() - start));
 
     return ESP_OK;
 }
@@ -5488,11 +5526,17 @@ esp_err_t mdns_query_a(const char * name, uint32_t timeout, ip4_addr_t * addr)
 
     mdns_ip_addr_t * a = result->addr;
     while (a) {
+#if CONFIG_LWIP_IPV6
         if (a->addr.type == IPADDR_TYPE_V4) {
             addr->addr = a->addr.u_addr.ip4.addr;
             mdns_query_results_free(result);
             return ESP_OK;
         }
+#else
+        addr->addr = a->addr.addr;
+        mdns_query_results_free(result);
+        return ESP_OK;
+#endif
         a = a->next;
     }
 
@@ -5550,7 +5594,7 @@ void mdns_debug_packet(const uint8_t * data, size_t len)
     mdns_name_t * name = &n;
     memset(name, 0, sizeof(mdns_name_t));
 
-    _mdns_dbg_printf("Packet[%u]: ", t);
+    _mdns_dbg_printf("Packet[%" PRIu32 "]: ", t);
 
     header.id = _mdns_read_u16(data, MDNS_HEAD_ID_OFFSET);
     header.flags.value = _mdns_read_u16(data, MDNS_HEAD_FLAGS_OFFSET);
@@ -5688,7 +5732,7 @@ void mdns_debug_packet(const uint8_t * data, size_t len)
             if (flush) {
                 _mdns_dbg_printf("FLUSH ");
             }
-            _mdns_dbg_printf("%u ", ttl);
+            _mdns_dbg_printf("%" PRIu32 " ", ttl);
             _mdns_dbg_printf("[%u] ", data_len);
             if (type == MDNS_TYPE_PTR) {
                 if (!_mdns_parse_fqdn(data, data_ptr, name, len)) {
@@ -5725,10 +5769,12 @@ void mdns_debug_packet(const uint8_t * data, size_t len)
                     }
                 }
                 _mdns_dbg_printf("\n");
+#if CONFIG_LWIP_IPV6
             } else if (type == MDNS_TYPE_AAAA) {
                 ip6_addr_t ip6;
                 memcpy(&ip6, data_ptr, sizeof(ip6_addr_t));
                 _mdns_dbg_printf(IPV6STR "\n", IPV62STR(ip6));
+#endif
             } else if (type == MDNS_TYPE_A) {
                 ip4_addr_t ip;
                 memcpy(&ip, data_ptr, sizeof(ip4_addr_t));

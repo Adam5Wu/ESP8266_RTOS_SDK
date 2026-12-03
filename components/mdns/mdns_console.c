@@ -11,6 +11,7 @@
 // WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 // See the License for the specific language governing permissions and
 // limitations under the License.
+// Modified 2026 Adam5Wu (ESP8266_RTOS_SDK GCC 16 / OSS port)
 #include <stdio.h>
 #include <string.h>
 #include "esp_console.h"
@@ -42,11 +43,15 @@ static void mdns_print_results(mdns_result_t * results)
         }
         a = r->addr;
         while (a) {
+#if CONFIG_LWIP_IPV6
             if (a->addr.type == IPADDR_TYPE_V6) {
                 printf("  AAAA: " IPV6STR "\n", IPV62STR(a->addr.u_addr.ip6));
             } else {
                 printf("  A   : " IPSTR "\n", IP2STR(&(a->addr.u_addr.ip4)));
             }
+#else
+            printf("  A   : " IPSTR "\n", IP2STR(&(a->addr)));
+#endif
             a = a->next;
         }
         r = r->next;
