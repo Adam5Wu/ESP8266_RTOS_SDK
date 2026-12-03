@@ -11,8 +11,10 @@
 // WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 // See the License for the specific language governing permissions and
 // limitations under the License.
+// Modified 2026 Adam5Wu (ESP8266_RTOS_SDK GCC 16 / OSS port)
 
 #include <stdio.h>
+#include <inttypes.h>
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
@@ -621,7 +623,7 @@ TEST_CASE("mtime is updated when file is opened", "[spiffs]")
 
     struct stat st;
     TEST_ASSERT_EQUAL(0, stat(filename, &st));
-    printf("mtime=%d\n", (int) st.st_mtime);
+    printf("mtime=%" PRId64 "\n", (int64_t) st.st_mtime);
     TEST_ASSERT(st.st_mtime >= t_before_create
              && st.st_mtime <= t_after_create);
 
@@ -631,7 +633,7 @@ TEST_CASE("mtime is updated when file is opened", "[spiffs]")
     FILE *f = fopen(filename, "a");
     time_t t_after_open = time(NULL);
     TEST_ASSERT_EQUAL(0, fstat(fileno(f), &st));
-    printf("mtime=%d\n", (int) st.st_mtime);
+    printf("mtime=%" PRId64 "\n", (int64_t) st.st_mtime);
     TEST_ASSERT(st.st_mtime >= t_before_open
              && st.st_mtime <= t_after_open);
     fclose(f);
@@ -641,7 +643,7 @@ TEST_CASE("mtime is updated when file is opened", "[spiffs]")
     time_t t_before_open_ro = time(NULL);
     f = fopen(filename, "r");
     TEST_ASSERT_EQUAL(0, fstat(fileno(f), &st));
-    printf("mtime=%d\n", (int) st.st_mtime);
+    printf("mtime=%" PRId64 "\n", (int64_t) st.st_mtime);
     TEST_ASSERT(t_before_open_ro > t_after_open
              && st.st_mtime >= t_before_open
              && st.st_mtime <= t_after_open);

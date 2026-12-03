@@ -28,25 +28,26 @@ menu "Newlib"
         bool "Enable 'nano' formatting options for printf/scanf family"
         default y
         help
-            ESP32 ROM contains parts of newlib C library, including printf/scanf family
-            of functions. These functions have been compiled with so-called "nano"
-            formatting option. This option doesn't support 64-bit integer formats and C99
-            features, such as positional arguments.
+            Links the space-optimized newlib-nano C library (libc_nano.a) instead
+            of full libc.a, reducing flash and heap/stack usage for formatted I/O.
 
-            For more details about "nano" formatting option, please see newlib readme file,
-            search for '--enable-newlib-nano-formatted-io':
+            In the ESP8266 GCC 16 toolchain (toolchain-xtensa-esp8266, Newlib 4.6),
+            libc_nano supports 64-bit integer (%ll*, %j*, PRI*64) and C99 length
+            modifiers (%z*, %t*, %hh*) in printf-family functions, while omitting:
+            - floating-point printf formatting by default (opt-in via
+              NEWLIB_NANO_FORMAT_FLOAT; otherwise %e/%f/%g render as "<f>")
+            - positional arguments (e.g. %1$d)
+            - 64-bit, C99, and floating-point scanf/sscanf formats (use
+              strtoll/strtoull/strtod instead)
+
+            For upstream details on '--enable-newlib-nano-formatted-io', see:
             https://sourceware.org/newlib/README
 
-            If this option is enabled, build system will use functions available in
-            ROM, reducing the application binary size. Functions available in ROM run
-            faster than functions which run from flash. Functions available in ROM can
-            also run when flash instruction cache is disabled.
-
-            If you need 64-bit integer formatting support or C99 features, keep this
-            option disabled.
+            Keep this option disabled only if you need positional arguments or
+            full scanf formatting support.
 
     config NEWLIB_NANO_FORMAT_FLOAT
-        bool "Enable float formatting in nano printf/scanf (-u _printf_float)"
+        bool "Enable float formatting in nano printf (-u _printf_float)"
         depends on NEWLIB_NANO_FORMAT
         default n
         help
@@ -54,6 +55,6 @@ menu "Newlib"
             flash plus dtoa/mprec buffers) and renders %e/%f/%g specifiers as "<f>".
 
             Enabling this option passes -Wl,-u,_printf_float so full float
-            formatting is linked into the application.
+            formatting is linked into printf-family functions.
 
 endmenu # Newlib

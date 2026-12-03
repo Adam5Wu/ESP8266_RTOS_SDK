@@ -1,19 +1,15 @@
-The newlib version has been updated to "2.2.0" and supply two version C libraries to user.
-One is "libc.a" which functions have more features base on stand C, another is "libc_nano.c"
-which functions have less function.
+The toolchain provides two builds of the Newlib C library (Newlib 4.6 in `toolchain-xtensa-esp8266` GCC 16):
+full `"libc.a"` and the space-optimized `"libc_nano.a"`.
 
-You can choose the one you needed by menuconfig:
+Patched `"libc_nano.a"` supports 64-bit integer (`%ll*`, `%j*`, `PRI*64`) and C99 length modifiers (`%z*`, `%t*`, `%hh*`) in `printf`-family functions, while omitting positional arguments (`%1$d`), 64-bit/C99/float `scanf` formats, and (by default) floating-point `printf` formatting. You can configure this via menuconfig (`CONFIG_NEWLIB_NANO_FORMAT` is enabled by default):
 ```
 Component config --->
-        newlib --- >
-                newlib level(XXXX)
-                        ( ) normal
-                        ( ) nano
+        Newlib --->
+                [*] Enable 'nano' formatting options for printf/scanf family
+                [ ]     Enable float formatting in nano printf (-u _printf_float)
 ```
 
-The normal "libc" has position argument, "long long" type data and float data
-transformation at function printf/scanf and so on. So it should cost more stack
-and heap, the test data as following:
+Full `"libc.a"` adds positional argument support and full `printf`/`scanf` formatting at higher flash, stack, and heap cost. The historical stack/heap benchmark table below is preserved from the original upstream Newlib 2.2.0 port:
 
 |||||||||||||||
 |--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|
