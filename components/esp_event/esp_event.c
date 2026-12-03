@@ -11,6 +11,7 @@
 // WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 // See the License for the specific language governing permissions and
 // limitations under the License.
+// Modified 2026 Adam5Wu (ESP8266_RTOS_SDK GCC 16 / OSS port)
 
 #include <inttypes.h>
 #include <stdlib.h>
@@ -32,9 +33,9 @@
 
 #ifdef CONFIG_ESP_EVENT_LOOP_PROFILING
 // LOOP @<address, name> rx:<recieved events no.> dr:<dropped events no.>
-#define LOOP_DUMP_FORMAT              "LOOP @%p,%s rx:%u dr:%u\n"
+#define LOOP_DUMP_FORMAT              "LOOP @%p,%s rx:%" PRIu32 " dr:%" PRIu32 "\n"
  // handler @<address> ev:<base, id> inv:<times invoked> time:<runtime>
-#define HANDLER_DUMP_FORMAT           "  HANDLER @%p ev:%s,%s inv:%u time:%lld us\n"
+#define HANDLER_DUMP_FORMAT           "  HANDLER @%p ev:%s,%s inv:%" PRIu32 " time:%" PRId64 " us\n"
 
 #define PRINT_DUMP_INFO(dst, sz, ...)  do { \
                                             int cb = snprintf(dst, sz, __VA_ARGS__); \
@@ -51,8 +52,6 @@ static const char* esp_event_any_base = "any";
 #ifdef CONFIG_ESP_EVENT_LOOP_PROFILING
 static SLIST_HEAD(esp_event_loop_instance_list_t, esp_event_loop_instance) s_event_loops =
         SLIST_HEAD_INITIALIZER(s_event_loops);
-
-static portMUX_TYPE s_event_loops_spinlock = portMUX_INITIALIZER_UNLOCKED;
 #endif
 
 
@@ -72,7 +71,7 @@ static int esp_event_dump_prepare()
     // Count the number of items to be printed. This is needed to compute how much memory to reserve.
     int loops = 0, handlers = 0;
 
-    portENTER_CRITICAL(&s_event_loops_spinlock);
+    portENTER_CRITICAL();
 
     SLIST_FOREACH(loop_it, &s_event_loops, next) {
         SLIST_FOREACH(loop_node_it, &(loop_it->loop_nodes), next) {
@@ -94,7 +93,7 @@ static int esp_event_dump_prepare()
         loops++;
     }
 
-    portEXIT_CRITICAL(&s_event_loops_spinlock);
+    portEXIT_CRITICAL();
 
     // Reserve slightly more memory than computed
     int allowance = 3;
@@ -467,9 +466,9 @@ esp_err_t esp_event_loop_create(const esp_event_loop_args_t* event_loop_args, es
     loop->running_task = NULL;
 
 #ifdef CONFIG_ESP_EVENT_LOOP_PROFILING
-    portENTER_CRITICAL(&s_event_loops_spinlock);
+    portENTER_CRITICAL();
     SLIST_INSERT_HEAD(&s_event_loops, loop, next);
-    portEXIT_CRITICAL(&s_event_loops_spinlock);
+    portEXIT_CRITICAL();
 #endif
 
     *event_loop = (esp_event_loop_handle_t) loop;
@@ -606,9 +605,9 @@ esp_err_t esp_event_loop_delete(esp_event_loop_handle_t event_loop)
 
 #ifdef CONFIG_ESP_EVENT_LOOP_PROFILING
     xSemaphoreTakeRecursive(loop->profiling_mutex, portMAX_DELAY);
-    portENTER_CRITICAL(&s_event_loops_spinlock);
+    portENTER_CRITICAL();
     SLIST_REMOVE(&s_event_loops, loop, esp_event_loop_instance, next);
-    portEXIT_CRITICAL(&s_event_loops_spinlock);
+    portEXIT_CRITICAL();
 #endif
 
     // Delete the task if it was created
@@ -810,13 +809,17 @@ esp_err_t esp_event_post_to(esp_event_loop_handle_t event_loop, esp_event_base_t
         post_instance_delete(&post);
 
 #ifdef CONFIG_ESP_EVENT_LOOP_PROFILING
-        atomic_fetch_add(&loop->events_dropped, 1);
+        portENTER_CRITICAL();
+        loop->events_dropped++;
+        portEXIT_CRITICAL();
 #endif
         return ESP_ERR_TIMEOUT;
     }
 
 #ifdef CONFIG_ESP_EVENT_LOOP_PROFILING
-    atomic_fetch_add(&loop->events_recieved, 1);
+    portENTER_CRITICAL();
+    loop->events_recieved++;
+    portEXIT_CRITICAL();
 #endif
 
     return ESP_OK;
@@ -858,13 +861,19 @@ esp_err_t esp_event_isr_post_to(esp_event_loop_handle_t event_loop, esp_event_ba
         post_instance_delete(&post);
 
 #ifdef CONFIG_ESP_EVENT_LOOP_PROFILING
-        atomic_fetch_add(&loop->events_dropped, 1);
+        uint32_t cpu_sr;
+        portDISABLE_INTERRUPTS();
+        loop->events_dropped++;
+        portENABLE_INTERRUPTS();
 #endif
         return ESP_FAIL;
     }
 
 #ifdef CONFIG_ESP_EVENT_LOOP_PROFILING
-    atomic_fetch_add(&loop->events_recieved, 1);
+    uint32_t cpu_sr;
+    portDISABLE_INTERRUPTS();
+    loop->events_recieved++;
+    portENABLE_INTERRUPTS();
 #endif
 
     return ESP_OK;
@@ -890,13 +899,13 @@ esp_err_t esp_event_dump(FILE* file)
     char id_str_buf[20];
 
     // Print info to buffer
-    portENTER_CRITICAL(&s_event_loops_spinlock);
+    portENTER_CRITICAL();
 
     SLIST_FOREACH(loop_it, &s_event_loops, next) {
         uint32_t events_recieved, events_dropped;
 
-        events_recieved = atomic_load(&loop_it->events_recieved);
-        events_dropped = atomic_load(&loop_it->events_dropped);
+        events_recieved = loop_it->events_recieved;
+        events_dropped = loop_it->events_dropped;
 
         PRINT_DUMP_INFO(dst, sz, LOOP_DUMP_FORMAT, loop_it, loop_it->task != NULL ? loop_it->name : "none" ,
                         events_recieved, events_dropped);
@@ -918,7 +927,7 @@ esp_err_t esp_event_dump(FILE* file)
                 SLIST_FOREACH(id_node_it, &(base_node_it->id_nodes), next) {
                     SLIST_FOREACH(handler_it, &(id_node_it->handlers), next) {
                         memset(id_str_buf, 0, sizeof(id_str_buf));
-                        snprintf(id_str_buf, sizeof(id_str_buf), "%d", id_node_it->id);
+                        snprintf(id_str_buf, sizeof(id_str_buf), "%" PRId32, id_node_it->id);
 
                         PRINT_DUMP_INFO(dst, sz, HANDLER_DUMP_FORMAT, handler_it->handler, base_node_it->base ,
                                         id_str_buf, handler_it->invoked, handler_it->time);
@@ -933,7 +942,7 @@ esp_err_t esp_event_dump(FILE* file)
         }
     }
 
-    portEXIT_CRITICAL(&s_event_loops_spinlock);
+    portEXIT_CRITICAL();
 
     // Print the contents of the buffer to the file
     fprintf(file, buf);

@@ -1,7 +1,7 @@
 
 /*
  * MDNS Server Networking
- *
+ * Modified 2026 Adam5Wu (ESP8266_RTOS_SDK GCC 16 / OSS port)
  */
 #include <string.h>
 #include "esp_log.h"
@@ -142,10 +142,6 @@ static void _udp_recv(void *arg, struct udp_pcb *upcb, struct pbuf *pb, const ip
 #if CONFIG_LWIP_IPV6
         packet->src.type = raddr->type;
         memcpy(&packet->src.u_addr, &raddr->u_addr, sizeof(raddr->u_addr));
-#else
-        packet->src.type = IPADDR_TYPE_V4;
-        memcpy(&packet->src.u_addr.ip4, &raddr->addr, sizeof(ip_addr_t));
-#endif
         packet->dest.type = packet->src.type;
 
         if (packet->src.type == IPADDR_TYPE_V4) {
@@ -153,14 +149,18 @@ static void _udp_recv(void *arg, struct udp_pcb *upcb, struct pbuf *pb, const ip
             struct ip_hdr * iphdr = (struct ip_hdr *)(((uint8_t *)(packet->pb->payload)) - UDP_HLEN - IP_HLEN);
             packet->dest.u_addr.ip4.addr = iphdr->dest.addr;
             packet->multicast = ip4_addr_ismulticast(&(packet->dest.u_addr.ip4));
-        }
-#if CONFIG_LWIP_IPV6
-        else {
+        } else {
             packet->ip_protocol = MDNS_IP_PROTOCOL_V6;
             struct ip6_hdr * ip6hdr = (struct ip6_hdr *)(((uint8_t *)(packet->pb->payload)) - UDP_HLEN - IP6_HLEN);
             memcpy(&packet->dest.u_addr.ip6.addr, (uint8_t *)ip6hdr->dest.addr, 16);
             packet->multicast = ip6_addr_ismulticast(&(packet->dest.u_addr.ip6));
         }
+#else
+        packet->src.addr = raddr->addr;
+        packet->ip_protocol = MDNS_IP_PROTOCOL_V4;
+        struct ip_hdr * iphdr = (struct ip_hdr *)(((uint8_t *)(packet->pb->payload)) - UDP_HLEN - IP_HLEN);
+        packet->dest.addr = iphdr->dest.addr;
+        packet->multicast = ip4_addr_ismulticast(&(packet->dest));
 #endif
 
         //lwip does not return the proper pcb if you have more than one for the same multicast address (but different interfaces)
@@ -172,16 +172,21 @@ static void _udp_recv(void *arg, struct udp_pcb *upcb, struct pbuf *pb, const ip
             tcpip_adapter_get_netif (i, &nif);
             netif = (struct netif *)nif;
             if (pcb && netif && netif == ip_current_input_netif ()) {
-                if (packet->src.type == IPADDR_TYPE_V4) {
 #if CONFIG_LWIP_IPV6
+                if (packet->src.type == IPADDR_TYPE_V4) {
                     if ((packet->src.u_addr.ip4.addr & netif->netmask.u_addr.ip4.addr) != (netif->ip_addr.u_addr.ip4.addr & netif->netmask.u_addr.ip4.addr)) {
-#else
-                    if ((packet->src.u_addr.ip4.addr & netif->netmask.addr) != (netif->ip_addr.addr & netif->netmask.addr)) {
-#endif                  //packet source is not in the same subnet
+                        //packet source is not in the same subnet
                         pcb = NULL;
                         break;
                     }
                 }
+#else
+                if ((packet->src.addr & netif->netmask.addr) != (netif->ip_addr.addr & netif->netmask.addr)) {
+                    //packet source is not in the same subnet
+                    pcb = NULL;
+                    break;
+                }
+#endif
                 packet->tcpip_if = i;
                 break;
             }
