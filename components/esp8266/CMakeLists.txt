@@ -207,7 +207,8 @@ else()
     add_custom_command(
         OUTPUT esp8266_out.ld
         COMMAND "${CMAKE_C_COMPILER}" -C -P -x c -E -o esp8266_out.ld ${CFLAGS} -I ${CONFIG_DIR} ${LD_DIR}/esp8266.ld
-        MAIN_DEPENDENCY ${LD_DIR}/esp8266.ld ${SDKCONFIG_H}
+        MAIN_DEPENDENCY ${LD_DIR}/esp8266.ld
+        DEPENDS ${SDKCONFIG_HEADER}
         COMMENT "Generating memory map linker script..."
         VERBATIM)
     add_custom_target(esp8266_linker_script DEPENDS "${CMAKE_CURRENT_BINARY_DIR}/esp8266_out.ld")
@@ -220,8 +221,8 @@ else()
         # the object file to a raw binary
         add_custom_command(
             OUTPUT ${PHY_INIT_DATA_BIN}
-            DEPENDS ${CMAKE_CURRENT_LIST_DIR}/include/esp_private/phy_init_data.h
-            COMMAND ${CMAKE_C_COMPILER} -x c -c
+            DEPENDS ${CMAKE_CURRENT_LIST_DIR}/include/esp_private/phy_init_data.h ${SDKCONFIG_HEADER}
+            COMMAND ${CMAKE_C_COMPILER} ${ESP8266_DYNCONFIG_FLAG} -x c -c
             -I ${CMAKE_CURRENT_LIST_DIR} -I ${CMAKE_CURRENT_LIST_DIR}/include -I ${CMAKE_BINARY_DIR}
             -I ${CONFIG_DIR} -I ${CMAKE_CURRENT_LIST_DIR}/../esp_common/include
             -o phy_init_data.obj

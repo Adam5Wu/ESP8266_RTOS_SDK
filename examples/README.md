@@ -11,7 +11,7 @@ The examples are grouped into subdirectories by category. Each category director
 * `protocols` contains examples showing network protocol interactions.
 * `provisioning` contains examples showing how to configurate target AP information to ESP8266.
 * `storage` contains examples showing data storage methods using SPI flash.
-* `system` contains examples which demonstrate some debugging, factory-test and OTA.
+* `system` contains examples which demonstrate some debugging and OTA.
 * `wifi` contains examples of advanced Wi-Fi features. (For network protocol examples, see `protocols` instead.)
 
 # Using Examples
@@ -20,9 +20,9 @@ Building an example is the same as building any other project:
 
 * Follow the Getting Started instructions which include building the "Hello World" example.
 * Change into the directory of the new example you'd like to build.
-* Run `make menuconfig` to open the project configuration menu. Most examples have a project-specific "Example Configuration" section here (for example, to set the WiFi SSID & password to use).
-* `make` to build the example.
-* Follow the printed instructions to flash, or run `make flash`.
+* Run `idf.py menuconfig` to open the project configuration menu. Most examples have a project-specific "Example Configuration" section here (for example, to set the WiFi SSID & password to use).
+* Run `idf.py build` to build the example.
+* Follow the printed instructions to flash, or run `idf.py -p <PORT> flash`.
 
 # Copying Examples
 
