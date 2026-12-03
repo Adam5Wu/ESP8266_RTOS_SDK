@@ -151,6 +151,11 @@ set_source_files_properties(
     PROPERTIES COMPILE_FLAGS
     -Wno-implicit-fallthrough
     )
+set_source_files_properties(
+    lwip/src/netif/ppp/chap_ms.c
+    PROPERTIES COMPILE_OPTIONS
+    -Wno-array-parameter
+    )
 
 # "comparison is always false due to limited range of data type" warning
 # when setting CONFIG_LWIP_TCP_WND_DEFAULT to 65535
