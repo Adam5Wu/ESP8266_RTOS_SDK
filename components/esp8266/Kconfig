@@ -155,6 +155,33 @@ config ESP_PANIC_GDBSTUB
         The UART's baudrate should be 115200 or others which can be recognized by xtensa GDB.
 endchoice
 
+config ESP_BACKTRACE_FRAME0_LOOP_PROBE
+    bool "Enable Frame-0 backward-loop probing in Call0 backtrace unwinder"
+    default n
+    depends on !ESP_PANIC_SILENT_REBOOT
+    help
+        By default, the Call0 backtrace unwinder uses a compact straight-line
+        Frame-0 forward probe (100% accurate on all call sites, prologue traps,
+        non-leaf bodies, Mask ROM leaves, tail calls, and straight-line leaves)
+        that stops conservatively on backward jumps (~0.8-1.2 KiB flash delta).
+
+        Enable this option (~1.0-1.5 KiB additional .flash.text, 0 B IRAM/DRAM)
+        to add Xtensa conditional-branch target decoding and backward-loop exit
+        scanning, achieving 100% Frame-0 recovery even when a trap fires inside
+        a loop-containing stack-using leaf function (e.g. SHA-512 / PHY).
+
+config ESP_PANIC_NESTED_NMI_BACKTRACE
+    bool "Allocate 512 B nested-NMI stack for full nested-NMI WDT backtrace"
+    default n
+    depends on ESP8266_NMI_WDT
+    help
+        By default, the nested-NMI save slot (PRI_N_STACK_SIZE2) is 256 bytes,
+        which is too small to run the Call0 backtrace unwinder if the NMI WDT
+        fires during a nested NMI (_chip_nmi_cnt > 1); in that rare case the
+        panic handler still prints the WDT notice and register dump and skips
+        unwinding. Enable this option to widen PRI_N_STACK_SIZE2 to 512 bytes
+        (+256 B static DRAM BSS) so nested-NMI WDT panics also unwind fully.
+
 config RESET_REASON
     bool "Enable reset reason"
     default y

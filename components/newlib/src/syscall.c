@@ -27,6 +27,7 @@
 #include "esp_libc.h"
 #include "esp_log.h"
 #include "esp_vfs.h"
+#include "esp_private/esp_system_internal.h"
 
 #define ERRNO_TLS_INDEX (configNUM_THREAD_LOCAL_STORAGE_POINTERS - 1)
 
@@ -60,9 +61,7 @@ void _free_r(struct _reent *r, void *ptr)
 
 void abort(void)
 {
-#ifndef CONFIG_ESP_PANIC_SILENT_REBOOT
-    ets_printf("abort() was called at PC %p on core %d\r\n", __builtin_return_address(0) - 3, xPortGetCoreID());
-#endif
+    esp_panic_printf("abort() was called at PC %p on core %d\r\n", __builtin_return_address(0) - 3, xPortGetCoreID());
 
     /* cause a exception to jump into panic function */
     while (1) {

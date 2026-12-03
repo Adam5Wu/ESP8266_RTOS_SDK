@@ -344,6 +344,7 @@ typedef struct tskTaskControlBlock
 /* The old tskTCB name is maintained above then typedefed to the new TCB_t name
 below to enable the use of older kernel aware debuggers. */
 typedef tskTCB TCB_t;
+_Static_assert( offsetof( TCB_t, pxStack ) == 48, "os_cpu_a.S assumes pxStack at TCB offset 48" );
 
 /*lint -save -e956 A manual analysis and inspection has been used to determine
 which static variables must be declared volatile. */
@@ -407,7 +408,7 @@ PRIVILEGED_DATA static volatile UBaseType_t uxSchedulerSuspended	= ( UBaseType_t
 /* Callback function prototypes. --------------------------*/
 #if(  configCHECK_FOR_STACK_OVERFLOW > 0 )
 
-	extern void vApplicationStackOverflowHook( TaskHandle_t xTask, char *pcTaskName );
+	extern void vApplicationStackOverflowHook( TaskHandle_t xTask, char *pcTaskName ) __attribute__((noreturn));
 
 #endif
 
