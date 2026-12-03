@@ -13,8 +13,11 @@
 # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 # See the License for the specific language governing permissions and
 # limitations under the License.
+# Modified 2026 Adam5Wu (ESP8266_RTOS_SDK GCC 16 / OSS port)
 #
 
+import os
+import subprocess
 import unittest
 import sys
 
@@ -1348,6 +1351,82 @@ entries:
                     expected["dram0_data"].append(dram_rule)
 
             self.compare_rules(expected, actual)
+
+    def test_rule_generation_determinism(self):
+        # Verify rendered linker script output is byte-identical across
+        # PYTHONHASHSEED values and fragment load orders, including mixed
+        # archive/object/symbol mappings and multiple EXCLUDE_FILE entries.
+        snippet = """
+import sys
+from io import StringIO
+sys.path.insert(0, '..')
+from fragments import FragmentFile
+from generation import GenerationModel, SectionsInfo, TemplateModel
+from sdkconfig import SDKConfig
+
+sdkconfig = SDKConfig('data/Kconfig', 'data/sdkconfig')
+sections_info = SectionsInfo()
+with open('data/sections.info') as f:
+    sections_info.add_sections_info(f)
+
+frag_a = u'''
+[mapping:freertos_map]
+archive: libfreertos.a
+entries:
+    croutine:prvCheckDelayedList (noflash)
+    event_groups:xEventGroupCreate (rtc)
+    croutine (rtc)
+    timers (noflash)
+    event_groups (noflash)
+    * (noflash)
+'''
+frag_b = u'''
+[mapping:other_map]
+archive: libother.a
+entries:
+    zeta (noflash)
+    alpha (rtc)
+    mu (noflash_data)
+'''
+
+model = GenerationModel()
+with open('data/sample.lf') as f:
+    model.add_fragments_from_file(FragmentFile(f, sdkconfig))
+
+frags = [frag_a, frag_b] if sys.argv[1] == 'normal' else [frag_b, frag_a]
+for idx, text in enumerate(frags):
+    s = StringIO(text)
+    s.name = 'frag_%d.lf' % idx
+    model.add_fragments_from_file(FragmentFile(s, sdkconfig))
+
+rules = model.generate_rules(sections_info)
+with open('data/template.ld') as f:
+    tmpl = TemplateModel(f)
+tmpl.fill(rules)
+out = StringIO()
+tmpl.write(out)
+sys.stdout.write(out.getvalue())
+"""
+        test_dir = os.path.dirname(os.path.abspath(__file__))
+        outputs = []
+        for seed, order in (("1", "normal"), ("42", "normal"), ("1337", "normal"), ("99999", "reversed")):
+            env = os.environ.copy()
+            env["PYTHONHASHSEED"] = seed
+            rendered = subprocess.check_output(
+                [sys.executable, "-c", snippet, order],
+                cwd=test_dir,
+                env=env,
+            ).decode("utf-8")
+            outputs.append((seed, order, rendered))
+
+        baseline = outputs[0][2]
+        self.assertIn("EXCLUDE_FILE(", baseline)
+        for seed, order, rendered in outputs[1:]:
+            self.assertEqual(
+                baseline,
+                rendered,
+                "Non-deterministic ldgen output for PYTHONHASHSEED=%s (%s)" % (seed, order),
+            )
 
 
 if __name__ == "__main__":
