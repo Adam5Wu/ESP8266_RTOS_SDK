@@ -11,6 +11,7 @@
 // WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 // See the License for the specific language governing permissions and
 // limitations under the License.
+// Modified 2026 Adam5Wu (ESP8266_RTOS_SDK GCC 16 / OSS port)
 
 #include <inttypes.h>
 #include <stdio.h>
@@ -1001,7 +1002,7 @@ int esp_vfs_select(int nfds, fd_set *readfds, fd_set *writefds, fd_set *errorfds
 
     ESP_LOGD(TAG, "esp_vfs_select starts with nfds = %d", nfds);
     if (timeout) {
-        ESP_LOGD(TAG, "timeout is %lds + %ldus", (long)timeout->tv_sec, timeout->tv_usec);
+        ESP_LOGD(TAG, "timeout is %" PRId64 "s + %ldus", (int64_t)timeout->tv_sec, (long)timeout->tv_usec);
     }
     esp_vfs_log_fd_set("readfds", readfds);
     esp_vfs_log_fd_set("writefds", writefds);

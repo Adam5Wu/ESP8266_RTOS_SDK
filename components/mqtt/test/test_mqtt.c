@@ -2,6 +2,7 @@
 #include "mqtt_client.h"
 #include "unity.h"
 #include <sys/time.h>
+#include <inttypes.h>
 #include "nvs_flash.h"
 #include "esp_ota_ops.h"
 
@@ -11,7 +12,8 @@ static void test_leak_setup(const char * file, long line)
     struct timeval te;
     gettimeofday(&te, NULL); // get current time
     esp_read_mac(mac, ESP_MAC_WIFI_STA);
-    printf("%s:%ld: time=%ld.%lds, mac:" MACSTR "\n", file, line, te.tv_sec, te.tv_usec, MAC2STR(mac));
+    printf("%s:%ld: time=%" PRId64 ".%lds, mac:" MACSTR "\n",
+           file, line, (int64_t)te.tv_sec, (long)te.tv_usec, MAC2STR(mac));
     unity_reset_leak_checks();
 }
 

@@ -11,6 +11,7 @@
 // WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 // See the License for the specific language governing permissions and
 // limitations under the License.
+// Modified 2026 Adam5Wu (ESP8266_RTOS_SDK GCC 16 / OSS port)
 #include "sdkconfig.h"
 #include <inttypes.h>
 #include "nvs.hpp"
@@ -21,6 +22,7 @@
 #include "nvs_partition_manager.hpp"
 #include "esp_partition.h"
 #include <functional>
+#include <type_traits>
 #include "nvs_handle_simple.hpp"
 #include "esp_err.h"
 
@@ -335,7 +337,13 @@ template<typename T>
 static esp_err_t nvs_set(nvs_handle_t c_handle, const char* key, T value)
 {
     Lock lock;
-    ESP_LOGD(TAG, "%s %s %d %d", __func__, key, sizeof(T), (uint32_t) value);
+#ifndef LINUX_TARGET
+    if (std::is_signed<T>::value) {
+        ESP_LOGD(TAG, "%s %s %zu %" PRId64, __func__, key, sizeof(T), static_cast<int64_t>(value));
+    } else {
+        ESP_LOGD(TAG, "%s %s %zu %" PRIu64, __func__, key, sizeof(T), static_cast<uint64_t>(value));
+    }
+#endif
     NVSHandleSimple *handle;
     auto err = nvs_find_ns_handle(c_handle, &handle);
     if (err != ESP_OK) {
@@ -412,7 +420,7 @@ extern "C" esp_err_t nvs_set_str(nvs_handle_t c_handle, const char* key, const c
 extern "C" esp_err_t nvs_set_blob(nvs_handle_t c_handle, const char* key, const void* value, size_t length)
 {
     Lock lock;
-    ESP_LOGD(TAG, "%s %s %d", __func__, key, length);
+    ESP_LOGD(TAG, "%s %s %zu", __func__, key, length);
     NVSHandleSimple *handle;
     auto err = nvs_find_ns_handle(c_handle, &handle);
     if (err != ESP_OK) {
@@ -426,7 +434,7 @@ template<typename T>
 static esp_err_t nvs_get(nvs_handle_t c_handle, const char* key, T* out_value)
 {
     Lock lock;
-    ESP_LOGD(TAG, "%s %s %d", __func__, key, sizeof(T));
+    ESP_LOGD(TAG, "%s %s %zu", __func__, key, sizeof(T));
     NVSHandleSimple *handle;
     auto err = nvs_find_ns_handle(c_handle, &handle);
     if (err != ESP_OK) {

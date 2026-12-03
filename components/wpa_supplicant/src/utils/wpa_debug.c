@@ -15,6 +15,7 @@
 #include "utils/includes.h"
 #include "utils/common.h"
 #include "utils/wpa_debug.h"
+#include <inttypes.h>
 
 static inline int
 _wpa_snprintf_hex(char *buf, size_t buf_size, const u8 *data, size_t len,
@@ -81,7 +82,7 @@ void  wpa_debug_print_timestamp(void)
 #ifdef DEBUG_PRINT
     struct os_time tv;
     os_get_time(&tv);
-    wpa_printf(MSG_DEBUG, "%ld.%06u: ", (long) tv.sec, (unsigned int) tv.usec);
+    wpa_printf(MSG_DEBUG, "%" PRId64 ".%06u: ", (int64_t) tv.sec, (unsigned int) tv.usec);
 #endif	
 }
 
