@@ -49,7 +49,7 @@ enum {
 #define INSN_B2(x)  (((x) >> 16) & 0xffu)
 #define INSN_LEN(x) (((x) >> 24) & 0xffu)
 
-static inline __attribute__((always_inline)) bool
+static bool
 code_region_bounds(uint32_t pc, bt_region_t *reg)
 {
     uint32_t s = (uint32_t)(uintptr_t)_text_start;
@@ -85,6 +85,15 @@ pc_in_code(uint32_t pc)
 int xt_pc_is_valid(const void *pc)
 {
     return pc_in_code((uint32_t)(uintptr_t)pc) ? 1 : 0;
+}
+
+static inline __attribute__((always_inline)) uint32_t
+read_aligned_u32(uint32_t aligned_addr)
+{
+    uint32_t val = 0u;
+    __builtin_memcpy(&val, (const void *)(uintptr_t)aligned_addr, sizeof(val));
+    asm volatile ("" : "+r"(val));
+    return val;
 }
 
 static inline __attribute__((always_inline)) uint32_t
@@ -125,29 +134,23 @@ read_stack_u32(uint32_t addr, uint32_t *out)
     return true;
 }
 
-static inline __attribute__((always_inline)) uint32_t
+static __attribute__((noinline)) uint32_t
 fetch_insn(uint32_t pc, const bt_region_t *reg)
 {
     if (pc < reg->start || pc >= reg->end) {
         return 0u;
     }
-    uint32_t b0 = read_code_u8(pc, reg);
-    uint32_t l = (b0 & 0x08u) ? 2u : 3u;
+    uint32_t sh = (pc & 3u) * 8u;
+    uint32_t raw = read_aligned_u32(pc & ~3u) >> sh;
+    uint32_t l = (raw & 0x08u) ? 2u : 3u;
     if ((reg->end - pc) < l) {
         return 0u;
     }
-    uint32_t b1 = read_code_u8(pc + 1u, reg);
-    uint32_t b2 = (l == 3u) ? read_code_u8(pc + 2u, reg) : 0u;
-    return b0 | (b1 << 8) | (b2 << 16) | (l << 24);
-}
-
-static inline __attribute__((always_inline)) uint32_t
-read_aligned_u32(uint32_t aligned_addr)
-{
-    uint32_t val = 0u;
-    __builtin_memcpy(&val, (const void *)(uintptr_t)aligned_addr, sizeof(val));
-    asm volatile ("" : "+r"(val));
-    return val;
+    if ((pc & 3u) + l > 4u) {
+        raw |= read_aligned_u32((pc & ~3u) + 4u) << (32u - sh);
+    }
+    uint32_t mask = (l == 2u) ? 0xffffu : 0xffffffu;
+    return (raw & mask) | (l << 24);
 }
 
 static __attribute__((noinline)) uint32_t
@@ -416,7 +419,7 @@ decode_cond_branch_target(uint32_t cur, uint32_t insn, uint32_t *tgt_out)
 }
 #endif
 
-static inline __attribute__((always_inline)) bool
+static __attribute__((noinline)) bool
 insn_writes_reg(uint32_t insn, uint32_t reg_idx)
 {
     uint32_t b0 = INSN_B0(insn);
@@ -469,7 +472,7 @@ insn_writes_reg(uint32_t insn, uint32_t reg_idx)
     return false;
 }
 
-static inline __attribute__((always_inline)) bool
+static __attribute__((noinline)) bool
 verify_strict_stream(uint32_t start, uint32_t end, const bt_region_t *reg)
 {
     if (start > end || start < reg->start || end > reg->end) {
@@ -545,10 +548,9 @@ resolve_reg_backward(uint32_t p, uint32_t reg_and_mode, const bt_region_t *reg)
             uint32_t b1 = INSN_B1(insn);
             uint32_t b2 = INSN_B2(insn);
             uint32_t reg_idx = reg_and_mode & 0x0fu;
-            uint32_t mode_addmi = (reg_and_mode >> 4) & 1u;
             int32_t val = 0;
             uint32_t matched = 0u;
-            if (mode_addmi) {
+            if (reg_and_mode & 0x10u) {
                 if (len == 3u && b0 == ((reg_idx << 4) | 0x02u) && b1 == 0xd1u) {
                     val = (int32_t)(int8_t)b2 * 256;
                     matched = 1u;
@@ -566,7 +568,7 @@ resolve_reg_backward(uint32_t p, uint32_t reg_and_mode, const bt_region_t *reg)
                     matched = resolve_l32r_val(cand, insn, reg, &val) ? 1u : 0u;
                 }
             }
-            if (matched && is_clean_reg_stream(cand + len, p, reg_idx, mode_addmi, reg)) {
+            if (matched && is_clean_reg_stream(cand + len, p, reg_and_mode & 0x0fu, (reg_and_mode >> 4) & 1u, reg)) {
                 return (1ULL << 32) | (uint32_t)val;
             }
         }
@@ -577,8 +579,8 @@ resolve_reg_backward(uint32_t p, uint32_t reg_and_mode, const bt_region_t *reg)
     return 0ULL;
 }
 
-/* Returns 0 on failure, or ((uint64_t)kind << 32) | (uint32_t)delta (kind 1=small, 2=large) */
-static inline __attribute__((always_inline)) uint64_t
+/* Returns 0 on failure, or (delta | is_large_bit0) since valid deltas are 16-byte aligned */
+static __attribute__((noinline)) int32_t
 decode_sp_adj(uint32_t p, uint32_t insn, const bt_region_t *reg)
 {
     uint32_t b0 = INSN_B0(insn);
@@ -589,16 +591,16 @@ decode_sp_adj(uint32_t p, uint32_t insn, const bt_region_t *reg)
     if (len == 3u && b0 == 0x12u && b1 == 0xc1u) {
         int32_t d = (int32_t)(int8_t)b2;
         if (d != 0 && (d & 15) == 0) {
-            return (1ULL << 32) | (uint32_t)d;
+            return d;
         }
-        return 0ULL;
+        return 0;
     }
     if (len == 3u && b0 == 0x12u && b1 == 0xd1u) {
         int32_t d = (int32_t)(int8_t)b2 * 256;
         if (d != 0) {
-            return (2ULL << 32) | (uint32_t)d;
+            return d | 1;
         }
-        return 0ULL;
+        return 0;
     }
     if (len == 3u && b0 == 0x12u && (b1 & 0xf0u) == 0xc0u) {
         uint32_t r = b1 & 0x0fu;
@@ -607,11 +609,11 @@ decode_sp_adj(uint32_t p, uint32_t insn, const bt_region_t *reg)
             if (rr != 0ULL) {
                 int32_t d = (int32_t)(uint32_t)rr + (int32_t)(int8_t)b2;
                 if (d != 0 && (d & 15) == 0 && d >= -32768 && d <= 32768) {
-                    return (2ULL << 32) | (uint32_t)d;
+                    return d | 1;
                 }
             }
         }
-        return 0ULL;
+        return 0;
     }
     if (len == 2u && (b0 & 0x0fu) == 0x0au && (b1 & 0xf0u) == 0x10u) {
         uint32_t r = (b1 == 0x11u) ? ((b0 >> 4) & 0x0fu)
@@ -621,11 +623,11 @@ decode_sp_adj(uint32_t p, uint32_t insn, const bt_region_t *reg)
             if (rr != 0ULL) {
                 int32_t cval = (int32_t)(uint32_t)rr;
                 if (cval != 0 && (cval & 15) == 0 && cval >= -32768 && cval <= 32768) {
-                    return (2ULL << 32) | (uint32_t)cval;
+                    return cval | 1;
                 }
             }
         }
-        return 0ULL;
+        return 0;
     }
     if (len == 3u && (b0 & 0x0fu) == 0x00u && (b1 & 0xf0u) == 0x10u) {
         if (b2 == 0x80u) {
@@ -636,7 +638,7 @@ decode_sp_adj(uint32_t p, uint32_t insn, const bt_region_t *reg)
                 if (rr != 0ULL) {
                     int32_t cval = (int32_t)(uint32_t)rr;
                     if (cval != 0 && (cval & 15) == 0 && cval >= -32768 && cval <= 32768) {
-                        return (2ULL << 32) | (uint32_t)cval;
+                        return cval | 1;
                     }
                 }
             }
@@ -648,13 +650,13 @@ decode_sp_adj(uint32_t p, uint32_t insn, const bt_region_t *reg)
                     int32_t val = (int32_t)(uint32_t)rr;
                     if (val != 0 && (val & 15) == 0 && val >= -32768 && val <= 32768) {
                         int32_t d = -val;
-                        return (2ULL << 32) | (uint32_t)d;
+                        return d | 1;
                     }
                 }
             }
         }
     }
-    return 0ULL;
+    return 0;
 }
 
 static __attribute__((noinline)) bool
@@ -741,15 +743,14 @@ probe_backward_loop(uint32_t jt, uint32_t cur, uint32_t limit, uint32_t max_fwd_
                     uint32_t saw_l32i_a0, const bt_region_t *reg)
 {
     uint32_t best_exit = (max_fwd_br >= (cur + 3u) && max_fwd_br < limit) ? max_fwd_br : limit;
-    uint32_t pass = (saw_l32i_a0 & 2u) ? 1u : 0u;
+    uint32_t lp_flags = saw_l32i_a0 & 3u;
     uint32_t scan = jt;
-    uint32_t scan_end = (pass != 0u) ? (cur - ((saw_l32i_a0 >> 2) & 0x1fffu)) : cur;
+    uint32_t scan_end = (lp_flags & 2u) ? (cur - ((saw_l32i_a0 >> 2) & 0x1fffu)) : cur;
     uint32_t min_back = jt;
-    uint32_t saw_a0 = saw_l32i_a0 & 1u;
     uint32_t l_pend = 0u;
     uint32_t l_pend_pc = 0u;
 
-    for (; pass < 2u; pass++) {
+    for (;;) {
         while (scan < scan_end) {
             uint32_t linsn = fetch_insn(scan, reg);
             if (!linsn) {
@@ -768,7 +769,7 @@ probe_backward_loop(uint32_t jt, uint32_t cur, uint32_t limit, uint32_t max_fwd_
                 }
             }
             if (is_ret_insn(linsn)) {
-                if (saw_a0) {
+                if (lp_flags & 1u) {
                     return 0ULL;
                 }
                 if (l_pend > 0u && (scan - l_pend_pc) <= 24u) {
@@ -776,34 +777,32 @@ probe_backward_loop(uint32_t jt, uint32_t cur, uint32_t limit, uint32_t max_fwd_
                 }
                 return (2ULL << 32);
             }
-            uint32_t ljx = 0u;
-            if (is_jx_insn(linsn, &ljx)) {
+            if (is_jx_insn(linsn, &d1)) {
                 if (l_pend > 0u && (scan - l_pend_pc) <= 16u) {
-                    if (saw_a0) {
+                    if (lp_flags & 1u) {
                         return 0ULL;
                     }
                     return (3ULL << 32) | l_pend;
                 }
-                if (!saw_a0) {
+                if ((lp_flags & 1u) == 0u) {
                     return (4ULL << 32) | scan;
                 }
                 scan += llen;
                 scan = skip_j_pad(scan, scan_end, reg);
                 continue;
             }
-            uint32_t l_tgt = 0u;
-            bool is_j = decode_j_target(scan, linsn, &l_tgt);
-            if (is_j || decode_cond_branch_target(scan, linsn, &l_tgt)) {
-                if (l_tgt >= (cur + 3u) && l_tgt < best_exit) {
-                    best_exit = l_tgt;
-                } else if (pass == 0u && l_tgt >= reg->start && l_tgt < min_back &&
-                           (cur - l_tgt) <= 4096u) {
-                    min_back = l_tgt;
+            bool is_j = decode_j_target(scan, linsn, &d1);
+            if (is_j || decode_cond_branch_target(scan, linsn, &d1)) {
+                if (d1 >= (cur + 3u) && d1 < best_exit) {
+                    best_exit = d1;
+                } else if ((lp_flags & 2u) == 0u && d1 >= reg->start && d1 < min_back &&
+                           (cur - d1) <= 4096u) {
+                    min_back = d1;
                 }
                 scan += llen;
                 if (is_j) {
-                    uint32_t pbound = (l_tgt > scan && l_tgt <= scan + 3u && l_tgt < scan_end)
-                                      ? l_tgt : scan_end;
+                    uint32_t pbound = (d1 > scan && d1 <= scan + 3u && d1 < scan_end)
+                                      ? d1 : scan_end;
                     scan = skip_j_pad(scan, pbound, reg);
                 }
                 continue;
@@ -836,9 +835,10 @@ probe_backward_loop(uint32_t jt, uint32_t cur, uint32_t limit, uint32_t max_fwd_
         if (best_exit < limit) {
             return (1ULL << 32) | best_exit;
         }
-        if (pass != 0u || min_back >= jt) {
+        if ((lp_flags & 2u) != 0u || min_back >= jt) {
             break;
         }
+        lp_flags |= 2u;
         scan = min_back;
         scan_end = jt;
         l_pend = 0u;
@@ -1036,9 +1036,9 @@ probe_frame0_forward(bt_state_t *st, uint32_t lr)
         }
 #endif
 
-        uint64_t sp_adj = decode_sp_adj(cur, insn, reg);
-        if (sp_adj != 0ULL) {
-            int32_t delta = (int32_t)(uint32_t)sp_adj;
+        int32_t sp_adj = decode_sp_adj(cur, insn, reg);
+        if (sp_adj != 0) {
+            int32_t delta = (int32_t)((uint32_t)sp_adj & ~15u);
             if (delta < 0) {
                 if ((flags & 2u) == 0u && (cur - st->pc) <= 64u &&
                     !has_active_split_before_pc(cur, st->pc, reg)) {
@@ -1161,9 +1161,7 @@ no_crossed_hard_boundary(uint32_t start, uint32_t end, const bt_region_t *reg)
             return false;
         }
         if (is_ret_insn(insn) && (cur + len + 3u) <= end &&
-            read_code_u8(cur + len, reg) == 0x00u &&
-            read_code_u8(cur + len + 1u, reg) == 0x00u &&
-            read_code_u8(cur + len + 2u, reg) == 0x00u) {
+            fetch_insn(cur + len, reg) == 0x03000000u) {
             return false;
         }
         prev_call = is_call_insn(insn) ? 1u : 0u;
@@ -1286,12 +1284,11 @@ verify_leaf_stream(uint32_t start, uint32_t end, uint32_t total_stk, uint32_t ne
     return true;
 }
 
-static __attribute__((noinline)) bool
-try_split_prologue(uint32_t p, uint32_t alloc_size, const bt_region_t *reg,
-                   uint32_t *a0_pc_out, uint32_t *total_stk_out, int32_t *eff_a0_off_out)
+static __attribute__((noinline)) uint64_t
+try_split_prologue(uint32_t p, const bt_region_t *reg)
 {
     if (p < reg->start + 3u) {
-        return false;
+        return 0ULL;
     }
     uint32_t min_s = ((p - reg->start) > 48u) ? (p - 48u) : reg->start;
     for (uint32_t ps = p - 3u; ; ps--) {
@@ -1306,7 +1303,7 @@ try_split_prologue(uint32_t p, uint32_t alloc_size, const bt_region_t *reg,
                 uint32_t stream_ok = 1u;
                 while (scur < p) {
                     uint32_t iinsn = fetch_insn(scur, reg);
-                    uint32_t d1 = 0u;
+                    uint32_t d1 = 0u, d2 = 0u;
                     if (!iinsn ||
                         is_trap_insn(iinsn) ||
                         is_call_insn(iinsn) ||
@@ -1316,21 +1313,16 @@ try_split_prologue(uint32_t p, uint32_t alloc_size, const bt_region_t *reg,
                         stream_ok = 0u;
                         break;
                     }
-                    uint32_t s_base = 0u;
-                    uint32_t s_off = 0u;
                     if (cand_a0_pc == 0u &&
-                        decode_s32i_a0(iinsn, &s_base, &s_off) &&
-                        s_base == 1u && s_off < small) {
+                        decode_s32i_a0(iinsn, &d1, &d2) &&
+                        d1 == 1u && d2 < small) {
                         cand_a0_pc = scur;
-                        cand_a0_off = s_off;
+                        cand_a0_off = d2;
                     }
                     scur += INSN_LEN(iinsn);
                 }
                 if (stream_ok && scur == p && cand_a0_pc != 0u) {
-                    *a0_pc_out = cand_a0_pc;
-                    *total_stk_out = small + alloc_size;
-                    *eff_a0_off_out = (int32_t)(alloc_size + cand_a0_off);
-                    return true;
+                    return (((uint64_t)(small | (cand_a0_off << 8))) << 32) | cand_a0_pc;
                 }
             }
         }
@@ -1338,7 +1330,7 @@ try_split_prologue(uint32_t p, uint32_t alloc_size, const bt_region_t *reg,
             break;
         }
     }
-    return false;
+    return 0ULL;
 }
 
 static __attribute__((noinline)) int
@@ -1361,18 +1353,18 @@ scan_prologue_backward(bt_state_t *st, uint32_t lr, uint32_t fwd_packed)
     for (uint32_t p = pc - 2u; ; p--) {
         uint32_t insn = fetch_insn(p, reg);
         uint32_t alloc_len = INSN_LEN(insn);
-        uint64_t adj_res = (insn && (p + alloc_len) <= pc) ? decode_sp_adj(p, insn, reg) : 0ULL;
-        int32_t delta = (int32_t)(uint32_t)adj_res;
-        uint32_t adj_kind = (uint32_t)(adj_res >> 32);
+        int32_t sp_adj = (insn && (p + alloc_len) <= pc) ? decode_sp_adj(p, insn, reg) : 0;
+        int32_t delta = (int32_t)((uint32_t)sp_adj & ~15u);
 
-        if (adj_kind != 0u && delta < 0) {
+        if (delta < 0) {
             uint32_t alloc_size = (uint32_t)(-delta);
             uint32_t total_stk = alloc_size;
             uint32_t win_end = ((reg->end - p) > 96u) ? (p + 96u) : reg->end;
-            uint32_t cur = p + alloc_len;
+            uint32_t p_body = p + alloc_len;
+            uint32_t cur = p_body;
             uint32_t a0_pc = 0u;
             int32_t eff_a0_off = -1;
-            uint32_t leaf_scan_start = p + alloc_len;
+            uint32_t leaf_scan_start = p_body;
             bool leaf_clean = true;
 
             while (cur < win_end) {
@@ -1381,7 +1373,7 @@ scan_prologue_backward(bt_state_t *st, uint32_t lr, uint32_t fwd_packed)
                     break;
                 }
                 uint32_t wlen = INSN_LEN(winsn);
-                uint32_t d1 = 0u;
+                uint32_t d1 = 0u, d2 = 0u;
                 if (is_trap_insn(winsn) ||
                     is_call_insn(winsn) ||
                     is_ret_insn(winsn) ||
@@ -1392,38 +1384,35 @@ scan_prologue_backward(bt_state_t *st, uint32_t lr, uint32_t fwd_packed)
                     break;
                 }
 
-                uint32_t base_r = 0u;
-                uint32_t store_off = 0u;
-                if (decode_s32i_a0(winsn, &base_r, &store_off)) {
-                    uint64_t ax_res = resolve_aX_offset_in_span(p + alloc_len, cur, base_r, reg);
+                if (decode_s32i_a0(winsn, &d1, &d2)) {
+                    uint64_t ax_res = resolve_aX_offset_in_span(p_body, cur, d1, reg);
                     if (ax_res != 0ULL) {
                         a0_pc = cur;
-                        eff_a0_off = (int32_t)(uint32_t)ax_res + (int32_t)store_off;
+                        eff_a0_off = (int32_t)(uint32_t)ax_res + (int32_t)d2;
                     }
                     break;
                 }
 
                 bool merged_2nd = false;
                 if (leaf_clean &&
-                    leaf_scan_start == (p + alloc_len) &&
+                    leaf_scan_start == p_body &&
                     (cur + wlen) <= pc &&
                     wlen == 3u && INSN_B0(winsn) == 0x12u) {
                     uint32_t wb1 = INSN_B1(winsn);
-                    int32_t d2 = 0;
+                    int32_t sd2 = 0;
                     if (wb1 == 0xc1u) {
-                        d2 = (int32_t)(int8_t)INSN_B2(winsn);
+                        sd2 = (int32_t)(int8_t)INSN_B2(winsn);
                     } else if (wb1 == 0xd1u) {
-                        d2 = (int32_t)(int8_t)INSN_B2(winsn) * 256;
+                        sd2 = (int32_t)(int8_t)INSN_B2(winsn) * 256;
                     }
-                    if (d2 < 0 && (d2 & 15) == 0) {
-                        total_stk += (uint32_t)(-d2);
+                    if (sd2 < 0 && (sd2 & 15) == 0) {
+                        total_stk += (uint32_t)(-sd2);
                         leaf_scan_start = cur + wlen;
                         merged_2nd = true;
                     }
                 }
                 if (!merged_2nd) {
-                    uint32_t l_base = 0u, l_off = 0u;
-                    if (decode_l32i_a0(winsn, &l_base, &l_off) ||
+                    if (decode_l32i_a0(winsn, &d1, &d2) ||
                         insn_writes_reg(winsn, 1u)) {
                         leaf_clean = false;
                     }
@@ -1432,15 +1421,23 @@ scan_prologue_backward(bt_state_t *st, uint32_t lr, uint32_t fwd_packed)
                 cur += wlen;
             }
 
-            if (adj_kind == 2u && a0_pc == 0u) {
-                try_split_prologue(p, alloc_size, reg, &a0_pc, &total_stk, &eff_a0_off);
+            if ((sp_adj & 1) != 0 && a0_pc == 0u) {
+                uint64_t sp_res = try_split_prologue(p, reg);
+                if (sp_res != 0ULL) {
+                    uint32_t meta = (uint32_t)(sp_res >> 32);
+                    uint32_t small = meta & 0xffu;
+                    uint32_t cand_off = (meta >> 8) & 0xffu;
+                    a0_pc = (uint32_t)sp_res;
+                    total_stk = small + alloc_size;
+                    eff_a0_off = (int32_t)(alloc_size + cand_off);
+                }
             }
 
             if (a0_pc != 0u && a0_pc < pc &&
                 eff_a0_off >= 0 && (uint32_t)eff_a0_off < total_stk) {
                 if (lr != 0u && FWD_KIND(fwd_packed) == FWD_LEAF_WITH_STK &&
                     FWD_DEALLOC(fwd_packed) <= total_stk &&
-                    has_epilogue_l32i_a0_in_span(p + alloc_len, pc, reg)) {
+                    has_epilogue_l32i_a0_in_span(p_body, pc, reg)) {
                     st->pc = lr;
                     st->sp += FWD_DEALLOC(fwd_packed);
                     return 1;
@@ -1448,7 +1445,7 @@ scan_prologue_backward(bt_state_t *st, uint32_t lr, uint32_t fwd_packed)
                 uint32_t caller_pc = 0u;
                 if (read_stack_u32(st->sp + (uint32_t)eff_a0_off, &caller_pc) &&
                     pc_in_code(caller_pc)) {
-                    if (!no_crossed_hard_boundary(p + alloc_len, pc, reg)) {
+                    if (!no_crossed_hard_boundary(p_body, pc, reg)) {
                         break;
                     }
                     st->pc = caller_pc;
@@ -1461,7 +1458,7 @@ scan_prologue_backward(bt_state_t *st, uint32_t lr, uint32_t fwd_packed)
                 }
             } else if (lr != 0u && a0_pc >= pc && a0_pc < win_end &&
                        eff_a0_off >= 0 && eff_a0_off < (int32_t)total_stk) {
-                if (verify_strict_stream(p + alloc_len, pc, reg)) {
+                if (verify_strict_stream(p_body, pc, reg)) {
                     st->pc = lr;
                     st->sp += total_stk;
                     return 1;
