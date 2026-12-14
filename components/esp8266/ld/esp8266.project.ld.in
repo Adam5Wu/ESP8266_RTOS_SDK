@@ -185,9 +185,9 @@ SECTIONS
     *(.fini.literal)
     *(.fini)
     *(.gnu.version)
-    . = ALIGN (64K);
     _text_end = ABSOLUTE(.);
     _etext = .;
+    . = (ABSOLUTE(.) < ((_text_start & ~0xFFFF) + 0x10000)) ? ALIGN(64K) : ALIGN(4);
 
     /* Similar to _iram_start, this symbol goes here so it is
        resolved by addr2line in preference to the first symbol in
