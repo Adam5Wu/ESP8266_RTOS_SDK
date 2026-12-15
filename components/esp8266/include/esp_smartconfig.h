@@ -11,6 +11,18 @@
 // WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 // See the License for the specific language governing permissions and
 // limitations under the License.
+// Modified 2026 Adam5Wu (ESP8266_RTOS_SDK GCC 16 / OSS port)
+
+/**
+ * @file esp_smartconfig.h
+ * @brief SmartConfig Wi-Fi provisioning API declarations.
+ *
+ * @note Opt-in vendor feature: SmartConfig relies on prebuilt binary archive
+ *       `libsmartconfig.a` and is unavailable in default zero-blob open-source
+ *       builds. Enable `CONFIG_ESP8266_VENDOR_BLOBS=y`,
+ *       `CONFIG_ESP8266_VENDOR_PHY_WIFI=y`, and
+ *       `CONFIG_ESP8266_VENDOR_SMARTCONFIG=y` to use these APIs.
+ */
 
 #ifndef __ESP_SMARTCONFIG_H__
 #define __ESP_SMARTCONFIG_H__

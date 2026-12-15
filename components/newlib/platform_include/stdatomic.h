@@ -12,6 +12,18 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+/**
+ * @file stdatomic.h
+ * @brief GCC 16 / Newlib 4 `<stdatomic.h>` compatibility wrapper.
+ *
+ * GCC 16's freestanding `<stdatomic.h>` emits `atomic_wchar_t` using
+ * `_Atomic(___wchar_t)` (or expects `___wchar_t` when `<stddef.h>`/`_types.h`
+ * has not defined it under Newlib 4's header include order). Including
+ * `<machine/_default_types.h>` and predefining `___wchar_t` from compiler
+ * built-in `__wchar_t` (guarded by `___wchar_t_defined`) prevents C11/C23
+ * compilation failures before forwarding via `#include_next <stdatomic.h>`.
+ */
+
 #pragma once
 
 #include <machine/_default_types.h>

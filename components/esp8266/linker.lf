@@ -12,38 +12,94 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+# ESP8266 linker-fragment (ldgen) overrides for OSS/vendor libraries and toolchain archives.
+#
+# Key placement invariants:
+#   1. IRAM0 .bss (ESP8266_CORE_GLOBAL_DATA_LINK_IRAM):
+#      [scheme:iram_bss] routes .bss and COMMON into `.iram0.bss` (32-bit
+#      word-accessible IRAM) rather than `.dram0.bss`. This frees scarce
+#      byte-addressable DRAM heap for 8-bit DMA/Wi-Fi buffers while keeping
+#      frequently accessed 32-bit globals fast (any sub-word access to IRAM is
+#      emulated by LoadStoreErrorHandler).
+#   2. Toolchain archives and libgcc_romstrip.a `(inflash_text)`:
+#      In `ld/esp8266_fragments.lf`, `[scheme:default]` maps `text_0` (plain
+#      `.text` / `.literal` sections from objects compiled without
+#      `-ffunction-sections`) into `.iram0.text`. Prebuilt toolchain archives
+#      (`libc.a`, `libm.a`, `libstdc++.a`, `libsupc++.a`, `libnosys.a`, and
+#      `libgcc_romstrip.a`) contain plain `.text`/`.literal` sections that would
+#      otherwise spill into IRAM and overflow the 48 KiB IRAM budget.
+#      We therefore map all libc/libm/libstdc++/libsupc++/libnosys objects and
+#      25 non-IRAM-critical `libgcc_romstrip.a` objects (C++ unwinding/emutls/
+#      hardcfr/strub, soft-float/complex math, 64-bit mod, popcount) to
+#      `(inflash_text)` (`flash_text`).
+#      Crucially, integer divide/multiply/shift helpers (`__divsi3`, `__udivsi3`,
+#      `__modsi3`, `__umodsi3`, `__mulsi3`, `__muldi3`, `__ashldi3`, etc.) are
+#      NOT listed in `[mapping:gcc]` so they remain on `[scheme:default]` in
+#      `.iram0.text`, guaranteeing ISRs, Level-3 NMI, and cache-disabled SPI
+#      flash routines can perform integer arithmetic safely.
+
+[mapping:esp8266]
+archive: libesp8266.a
+entries:
+    if ESP8266_CORE_GLOBAL_DATA_LINK_IRAM = y:
+        # Place core/timer/sleep/WDT .bss in 32-bit word-only iram0_bss to save DRAM heap.
+        if ESP8266_OSS_CORE = y:
+            if ESP8266_VENDOR_PHY_WIFI = y:
+                esp_misc_nvs (iram_bss)
+            esp_ets_timer (iram_bss)
+            esp_misc (iram_bss)
+            esp_sys_ctrl (iram_bss)
+        esp_sleep (iram_bss)
+        reset_reason (iram_bss)
+        task_wdt (iram_bss)
+
 [mapping:pp]
 archive: libpp.a
 entries:
-    if ESP8266_WIFI_DEBUG_LOG_ENABLE = n:
-        * (noflash_text)
+    if ESP8266_VENDOR_PHY_WIFI = y:
+        if ESP8266_WIFI_DEBUG_LOG_ENABLE = n:
+            * (noflash_text)
 
 [mapping:pp_dbg]
 archive: libpp_dbg.a
 entries:
-    if ESP8266_WIFI_DEBUG_LOG_ENABLE = y:
-        * (noflash_text)
+    if ESP8266_VENDOR_PHY_WIFI = y:
+        if ESP8266_WIFI_DEBUG_LOG_ENABLE = y:
+            * (noflash_text)
 
 [mapping:phy]
 archive: libphy.a
 entries:
-    * (noflash_text)
+    if ESP8266_VENDOR_PHY_WIFI = y:
+        * (noflash_text)
 
 [mapping:core]
 archive: libcore.a
 entries:
-    if ESP8266_CORE_GLOBAL_DATA_LINK_IRAM = y:
-        * (iram_bss)
+    if ESP8266_VENDOR_CORE = y:
+        if ESP8266_WIFI_DEBUG_LOG_ENABLE = n:
+            if ESP8266_CORE_GLOBAL_DATA_LINK_IRAM = y:
+                * (iram_bss)
+
+[mapping:core_dbg]
+archive: libcore_dbg.a
+entries:
+    if ESP8266_VENDOR_CORE = y:
+        if ESP8266_WIFI_DEBUG_LOG_ENABLE = y:
+            if ESP8266_CORE_GLOBAL_DATA_LINK_IRAM = y:
+                * (iram_bss)
 
 [mapping:gcc]
 archive: libgcc_romstrip.a
 entries:
+    # Exception unwinding, TLS, and hardening stubs (never needed in IRAM)
     unwind-dw2 (inflash_text)
     unwind-dw2-fde (inflash_text)
     unwind-c (inflash_text)
     emutls (inflash_text)
     hardcfr (inflash_text)
     strub (inflash_text)
+    # Soft-float & complex arithmetic helpers (flash-safe; not called in IRAM/NMI)
     _mulsf3 (inflash_text)
     _divsf3 (inflash_text)
     _cmpsf2 (inflash_text)
@@ -61,6 +117,9 @@ entries:
     _muldc3 (inflash_text)
     _divsc3 (inflash_text)
     _divdc3 (inflash_text)
+    # Rare 64-bit modulo / popcount helpers (integer div/mul/shift stay in IRAM)
+    _moddi3 (inflash_text)
+    _popcountsi2 (inflash_text)
 
 [mapping:c]
 archive: libc.a

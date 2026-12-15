@@ -1,174 +1,53 @@
-# ESP8266 RTOS Software Development Kit
+# ESP8266_RTOS_SDK (`Adam5Wu/ESP8266_RTOS_SDK`)
 
-[![Documentation Status](https://readthedocs.com/projects/espressif-esp8266-rtos-sdk/badge/?version=latest)](https://docs.espressif.com/projects/esp8266-rtos-sdk/en/latest/?badge=latest)
+Permanent open-source fork of [`espressif/ESP8266_RTOS_SDK`](https://github.com/espressif/ESP8266_RTOS_SDK) (see [upstream documentation](https://docs.espressif.com/projects/esp8266-rtos-sdk/en/latest/) for base IDF-style APIs and peripheral guides).
 
-
-# ** IMPORTANT NOTICE **
-
-## About this repository
-A new branching model is applied to this repository, which consists of a master branch and release branches.
-
-### 1. Master branch
-The master branch is an integration branch where bug fixes/features are gathered for compiling and functional testing.
-
-### 2. Release branch
-The release branch is where releases are maintained and hot fixes (with names like *release/v2.x.x*) are added.
-Please ensure that all your production-related work are tracked with the release branches.
-
-With this new model, we can push out bug fixes more quickly and achieve simpler maintenance.
-
-## Roadmap
-*ESP8266_RTOS_SDK*'s framework is quite outdated and different from the current *[esp-idf](https://github.com/espressif/esp-idf)* and we are planning to migrate *ESP8266_RTOS_SDK* to *esp-idf* eventually after *v2.0.0*.
-
-However, we will firstly provide a new version of ESP8266 SDK (*ESP8266_RTOS_SDK v3.0*), which shares the same framework with *esp-idf* (esp-idf style), as a work-around, because the multi-CPU architecture is not supported by *esp-idf* for the time being.
-
-Actions to be taken for *ESP8266_RTOS_SDK v3.0* include the following items:
-
-1. Modify the framework to esp-idf style
-2. Restructure some core libraries including Wi-Fi libraries and libmain
-3. Update some third-party libraries including FreeRTOS, lwIP, mbedTLS, noPoll, libcoap, SPIFFS, cJSON, wolfSSL, etc.
-4. Update some drivers
-5. Others
+This fork modernizes the ESP8266 toolchain to **GCC 16.2**, delivers a **zero-blob open-source default runtime** free of proprietary Wi-Fi/PHY/SoC/HAL blobs and legacy Tensilica RTOS assembly/headers, and maintains production stability fixes and ESP-IDF backports.
 
 ---
 
-# Developing With the ESP8266_RTOS_SDK
+## Key Features (`deploy/live-gcc16-oss`)
 
-## Get toolchain
+- **Modern Toolchain (`xtensa-esp-elf` GCC 16.2, `v16.2.0-esp8266.3`)**: Full `C23` / `C++20` / `C++23` support, `-fno-exceptions` multilib, native `int64` / C99 `newlib-nano` formatting (with opt-in `CONFIG_NEWLIB_NANO_FORMAT_FLOAT`), native `<filesystem>`, and `std::shared_ptr`.
+- **Zero-Blob Open-Source Wi-Fi / PHY / SoC / HAL Runtime**: Open-source `phy/`, `lmac/`, `net80211/`, SoC core/RTC, and Call0 Xtensa HAL implementations replace `libhal.a`, `libclk.a`, `librtc.a`, `libcore.a`, `libphy.a`, `libpp.a`, and `libnet80211.a` by default — cutting static IRAM by `~51%`, flash binary size by `~11%`, and increasing runtime free heap by `+24–34%` with zero proprietary blobs linked.
+- **MIT LX106 Call0 FreeRTOS Port & Permissive Defaults**: Compact 4-file `MIT`-licensed FreeRTOS port (`lx106_port.S`, `lx106_vectors.S`, and `xtensa_{context,rtos}.h`) eliminates all legacy Tensilica FreeRTOS assembly and simulator/TIE headers; both `sigma_delta` (`CONFIG_ESP8266_ENABLE_LGPL_SIGMA_DELTA=n`) and `freemodbus` (`CONFIG_FMB_ENABLE_LGPL_FREEMODBUS=n`) `LGPL-2.1-or-later` components are opt-in and excluded by default.
+- **Opt-In Vendor Fallback**: Legacy prebuilt archives in `components/esp8266/lib/` remain available behind `CONFIG_ESP8266_VENDOR_BLOBS=y` (required only for vendor ESP-NOW / SmartConfig or A/B comparison).
+- **Hardened RTOS & Diagnostics**: Optional lazy-initialized `pthread` (`CONFIG_PTHREAD_ENABLE=n` default) with LwIP semaphore in FreeRTOS TLS slot 0, rewritten Call0 backtrace unwinder, and hardened panic / watchpoint / NMI WDT handling.
+- **Curated IDF Backports & Fixes**: Backported and hardened `esp_http_server` (incl. WebSockets), `mdns`, `esp_app_desc`, `vfs`, and `mbedtls`.
 
-v8.4.0
+---
 
-* [Windows](https://dl.espressif.com/dl/xtensa-lx106-elf-gcc8_4_0-esp-2020r3-win32.zip)
-* [Mac](https://dl.espressif.com/dl/xtensa-lx106-elf-gcc8_4_0-esp-2020r3-macos.tar.gz)
-* [Linux(64)](https://dl.espressif.com/dl/xtensa-lx106-elf-gcc8_4_0-esp-2020r3-linux-amd64.tar.gz)
-* [Linux(32)](https://dl.espressif.com/dl/xtensa-lx106-elf-gcc8_4_0-esp-2020r3-linux-i686.tar.gz)
+## Branch Map
 
-If you are still using old version SDK(< 3.0), please use toolchain v4.8.5, as following:
+| Branch | Purpose |
+| :--- | :--- |
+| `deploy/live-gcc16-oss` | Default branch: GCC 16.2 + zero-blob open-source Wi-Fi/PHY/SoC/HAL runtime |
+| `deploy/live-gcc16` | GCC 16.2 toolchain port + IDF backports using legacy vendor Wi-Fi blobs |
+| `deploy/live` | Legacy GCC 8.4 baseline with curated fixes and IDF backports |
 
-* [Windows](https://dl.espressif.com/dl/xtensa-lx106-elf-win32-1.22.0-88-gde0bdc1-4.8.5.tar.gz)
-* [Mac](https://dl.espressif.com/dl/xtensa-lx106-elf-osx-1.22.0-88-gde0bdc1-4.8.5.tar.gz)
-* [Linux(64)](https://dl.espressif.com/dl/xtensa-lx106-elf-linux64-1.22.0-88-gde0bdc1-4.8.5.tar.gz)
-* [Linux(32)](https://dl.espressif.com/dl/xtensa-lx106-elf-linux32-1.22.0-88-gde0bdc1-4.8.5.tar.gz)
+---
 
-## Get ESP8266_RTOS_SDK
+## Building
 
-Besides the toolchain (that contains programs to compile and build the application), you also need ESP8266 specific API / libraries. They are provided by Espressif in [ESP8266_RTOS_SDK](https://github.com/espressif/ESP8266_RTOS_SDK) repository. To get it, open terminal, navigate to the directory you want to put ESP8266_RTOS_SDK, and clone it using `git clone` command:
+> **Note**: The legacy GNU Make build system has been **retired** on this branch (see `make/project.mk`). Use **CMake (`idf.py` / Ninja)** or **PlatformIO**.
 
-```
-cd ~/esp
-git clone https://github.com/espressif/ESP8266_RTOS_SDK.git
-```
+- **CMake (`idf.py` or standalone CMake + Ninja on Linux / Windows)**:
+  Set `IDF_PATH` to this repository, put the `xtensa-esp-elf` GCC 16.2 toolchain, CMake, and Ninja on `PATH`, and build any project (e.g. `examples/get-started/hello_world`):
+  ```bash
+  export IDF_PATH=/path/to/ESP8266_RTOS_SDK
+  python "$IDF_PATH/tools/idf.py" -C "$IDF_PATH/examples/get-started/hello_world" build
+  ```
+- **PlatformIO**:
+  Pair with [`Adam5Wu/platform-espressif8266`](https://github.com/Adam5Wu/platform-espressif8266) and [`Adam5Wu/toolchain-xtensa-esp8266`](https://github.com/Adam5Wu/toolchain-xtensa-esp8266).
 
-ESP8266_RTOS_SDK will be downloaded into `~/esp/ESP8266_RTOS_SDK`.
+---
 
-## Setup Path to ESP8266_RTOS_SDK
+## Documentation & Legal Notices
 
-The toolchain programs access ESP8266_RTOS_SDK using `IDF_PATH` environment variable. This variable should be set up on your PC, otherwise projects will not build. Setting may be done manually, each time PC is restarted. Another option is to set up it permanently by defining `IDF_PATH` in user profile.
+- **OSS Replacement Log & Kconfig Reference**: [components/esp8266/OSS.md](components/esp8266/OSS.md)
+- **System, RTOS & Runtime Architecture**: [components/esp8266/SYSTEM_DESIGN.md](components/esp8266/SYSTEM_DESIGN.md)
+- **Wi-Fi Stack Architecture & Footprint/A-B Benchmarks**: [components/esp8266/WIFI_DESIGN.md](components/esp8266/WIFI_DESIGN.md)
+- **Reproducible Device Benchmark Guide**: [components/esp8266/test/WIFI_BENCHMARK.md](components/esp8266/test/WIFI_BENCHMARK.md)
+- **Licensing & Attribution**: [LICENSE](LICENSE), [NOTICE](NOTICE), and [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md)
 
-For manually, the command:
-```
-export IDF_PATH=~/esp/ESP8266_RTOS_SDK
-```
-
-## Start a Project
-Now you are ready to prepare your application for ESP8266. To start off quickly, we can use `examples/get-started/hello_world` project from `examples` directory in SDK.
-
-Once you've found the project you want to work with, change to its directory and you can configure and build it.
-
-## Connect
-
-You are almost there. To be able to proceed further, connect ESP8266 board to PC, check under what serial port the board is visible and verify if serial communication works. Note the port number, as it will be required in the next step.
-
-## Configuring the Project
-
-Being in terminal window, go to directory of `hello_world` application by typing `cd ~/esp/ESP8266_RTOS_SDK/examples/get-started/hello_world`. Then start project configuration utility `menuconfig`:
-
-```
-cd ~/esp/ESP8266_RTOS_SDK/examples/get-started/hello_world
-make menuconfig
-```
-
-In the menu, navigate to `Serial flasher config` > `Default serial port` to configure the serial port, where project will be loaded to. Confirm selection by pressing enter, save configuration by selecting `< Save >` and then exit application by selecting `< Exit >`.
-
-> Note:
-	On Windows, serial ports have names like COM1. On MacOS, they start with `/dev/cu.`. On Linux, they start with `/dev/tty`.
-
-Here are couple of tips on navigation and use of `menuconfig`:
-
-* Use up & down arrow keys to navigate the menu.
-* Use Enter key to go into a submenu, Escape key to go out or to exit.
-* Type `?` to see a help screen. Enter key exits the help screen.
-* Use Space key, or `Y` and `N` keys to enable (Yes) and disable (No) configuration items with checkboxes "`[*]`"
-* Pressing `?` while highlighting a configuration item displays help about that item.
-* Type `/` to search the configuration items.
-
-Once done configuring, press Escape multiple times to exit and say "Yes" to save the new configuration when prompted.
-
-## Compiling the Project
-
-`make all`
-
-... will compile app based on the config.
-
-## Flashing the Project
-
-When `make all` finishes, it will print a command line to use esptool.py to flash the chip. However you can also do this from make by running:
-
-`make flash`
-
-This will flash the entire project (app, bootloader and init data bin) to a new chip. The settings for serial port flashing can be configured with `make menuconfig`.
-
-You don't need to run `make all` before running `make flash`, `make flash` will automatically rebuild anything which needs it.
-
-## Viewing Serial Output
-
-The `make monitor` target uses the [idf_monitor tool](https://esp-idf.readthedocs.io/en/latest/get-started/idf-monitor.html) to display serial output from the ESP32. idf_monitor also has a range of features to decode crash output and interact with the device. [Check the documentation page for details](https://esp-idf.readthedocs.io/en/latest/get-started/idf-monitor.html).
-
-Exit the monitor by typing Ctrl-].
-
-To flash and monitor output in one pass, you can run:
-
-`make flash monitor`
-
-## Compiling & Flashing Just the App
-
-After the initial flash, you may just want to build and flash just your app, not the bootloader and init data bin:
-
-* `make app` - build just the app.
-* `make app-flash` - flash just the app.
-
-`make app-flash` will automatically rebuild the app if it needs it.
-
-(In normal development there's no downside to reflashing the bootloader and init data bin each time, if they haven't changed.)
-
-> Note:
-> Recommend to use these 2 commands if you have flashed bootloader and init data bin.
-
-## Parallel Builds
-
-ESP8266_RTOS_SDK supports compiling multiple files in parallel, so all of the above commands can be run as `make -jN` where `N` is the number of parallel make processes to run (generally N should be equal to or one more than the number of CPU cores in your system.)
-
-Multiple make functions can be combined into one. For example: to build the app & bootloader using 5 jobs in parallel, then flash everything, and then display serial output from the ESP32 run:
-
-```
-make -j5 app-flash monitor
-```
-
-## Erasing Flash
-
-The `make flash` target does not erase the entire flash contents. However it is sometimes useful to set the device back to a totally erased state. To erase the entire flash, run `make erase_flash`.
-
-This can be combined with other targets, ie `make erase_flash flash` will erase everything and then re-flash the new app, bootloader and init data bin.
-
-## Updating ESP8266_RTOS_SDK
-
-After some time of using ESP8266_RTOS_SDK-IDF, you may want to update it to take advantage of new features or bug fixes. The simplest way to do so is by deleting existing `ESP8266_RTOS_SDK` folder and cloning it again.
-
-Another solution is to update only what has changed. This method is useful if you have a slow connection to GitHub. To do the update run the following commands::
-
-```
-cd ~/esp/ESP8266_RTOS_SDK
-git pull
-```
-
-The ``git pull`` command is fetching and merging changes from ESP8266_RTOS_SDK repository on GitHub.
+> **RF Regulatory Notice**: Replacing the prebuilt vendor `libphy.a` archive with an open-source PHY/RF driver may invalidate module-level modular RF certifications. Product integrators are solely responsible for verifying and maintaining FCC, CE, TELEC, and local radio regulatory compliance for end products.

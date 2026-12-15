@@ -24,8 +24,22 @@
 #include "phy.h"
 #include "esp_supplicant/esp_wpa.h"
 #include "esp_aio.h"
+#ifndef CONFIG_ESP8266_VENDOR_ESPNOW
+#include "esp_now.h"
+#endif
 
 #define TAG "wifi_init"
+
+#ifndef CONFIG_ESP8266_VENDOR_ESPNOW
+/*
+ * Wi-Fi stop unconditionally invokes esp_now_deinit(); provide a clean no-op
+ * stub when ESP-NOW is disabled so ESP-NOW does not need to be linked.
+ */
+esp_err_t esp_now_deinit(void)
+{
+    return ESP_OK;
+}
+#endif
 
 const size_t _g_esp_wifi_ppt_task_stk_size = CONFIG_WIFI_PPT_TASKSTACK_SIZE;
 
@@ -193,6 +207,7 @@ size_t __attribute__((weak)) esp_wifi_scan_get_ap_num_max(void)
     return CONFIG_SCAN_AP_MAX;
 }
 
+#ifdef CONFIG_ESP8266_VENDOR_PHY_WIFI
 bool IRAM_ATTR esp_wifi_try_rate_from_high(void) {
 #if CONFIG_WIFI_TX_RATE_SEQUENCE_FROM_HIGH
     int8_t rssi;
@@ -205,6 +220,7 @@ bool IRAM_ATTR esp_wifi_try_rate_from_high(void) {
 #endif
     return false;
 }
+#endif
 
 int wifi_internal_send_cb(esp_aio_t* aio)
 {

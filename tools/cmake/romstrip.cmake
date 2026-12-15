@@ -18,11 +18,25 @@
 # file API and builds with SCons rather than Ninja.
 include_guard(GLOBAL)
 
+# esp8266_romstrip_libgcc_path(<out_var>)
+#
+# Sets <out_var> in the caller's scope to the build-directory output path of
+# the ROM-stripped libgcc archive (`${CMAKE_BINARY_DIR}/rom_stripped_lib/libgcc_romstrip.a`).
 function(esp8266_romstrip_libgcc_path out_var)
     set(${out_var} "${CMAKE_BINARY_DIR}/rom_stripped_lib/libgcc_romstrip.a" PARENT_SCOPE)
 endfunction()
 
+# esp8266_generate_romstrip_libgcc(<out_var>)
+#
+# Queries GCC for the exact active multilib `libgcc.a` matching the project's
+# ABI flags (`ESP8266_DYNCONFIG_FLAG` plus `-fno-rtti` for non-bootloader builds
+# when `CONFIG_COMPILER_CXX_RTTI` is disabled), registers configure-time
+# dependencies via `CMAKE_CONFIGURE_DEPENDS`, and regenerates `libgcc_romstrip.a`
+# via `strip_rom_libgcc.py` whenever the source `libgcc.a`, `esp8266.rom.ld`,
+# or the stripping script is newer than the cached output.
 function(esp8266_generate_romstrip_libgcc out_var)
+    # Match the target multilib ABI flags (including -fno-rtti when RTTI is off
+    # in app builds) so GCC selects the exact multilib libgcc.a used at link.
     set(_cflags "${ESP8266_DYNCONFIG_FLAG}")
     if(NOT BOOTLOADER_BUILD AND NOT CONFIG_COMPILER_CXX_RTTI)
         list(APPEND _cflags "-fno-rtti")

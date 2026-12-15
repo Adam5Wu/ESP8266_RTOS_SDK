@@ -14,6 +14,56 @@
 // limitations under the License.
 // Modified 2026 Adam5Wu (ESP8266_RTOS_SDK GCC 16 / OSS port)
 
+/**
+ * @file backtrace.c
+ * @brief Xtensa LX106 Call0 ABI stack backtrace unwinder for ESP8266.
+ *
+ * Architecture & Safety Invariants:
+ *   1. Panic-stack budget (`<= 192 B` total call depth):
+ *      During a fatal exception or NMI watchdog timeout, `panicHandler()` runs
+ *      on a small static panic/NMI DRAM stack (`_chip_nmi_stk` /
+ *      `_chip_interrupt_tmp`) shared with UART formatting. Key heavy helpers
+ *      (`fetch_insn`, `skip_j_pad`, `resolve_reg_backward`, `decode_sp_adj`,
+ *      `probe_frame0_forward`, `scan_prologue_backward`, etc.) are marked
+ *      `__attribute__((noinline))` while tiny leaf predicates use
+ *      `always_inline`, preventing GCC from coalescing all local stack frames
+ *      into `xt_retaddr_callee()` and keeping total unwind stack consumption
+ *      under 192 bytes per step.
+ *   2. 4-byte-aligned code-read invariant (no IRAM `LoadStoreError`):
+ *      ESP8266 IRAM (`0x40100000..`) only supports 32-bit aligned word loads;
+ *      issuing `l8ui` or unaligned `l16ui`/`l32i` against IRAM triggers a
+ *      `LoadStoreError` exception, which would recurse fatally inside a panic
+ *      handler. `read_aligned_u32()`, `read_code_u8()`, and `read_code_u32()`
+ *      always read 4-byte-aligned words via `__builtin_memcpy(..., 4)` paired
+ *      with an empty `asm volatile ("" : "+r"(val))` barrier so the compiler
+ *      never narrows the load into an 8-bit or 16-bit instruction.
+ *   3. Frame-0 forward probing + backward prologue scanning:
+ *      - For Frame 0 (where `i_lr = frame->a0` is live), `probe_frame0_forward()`
+ *        walks forward from `pc` (handling epilogues, tail jumps, leaf frames,
+ *        and optional backward loop branches under
+ *        `CONFIG_ESP_BACKTRACE_FRAME0_LOOP_PROBE`) to resolve leaf/epilogue
+ *        frames without needing a saved `a0` stack slot.
+ *      - Otherwise `scan_prologue_backward()` searches backward for the frame
+ *        allocation (`addi sp, sp, -N` or `addmi`/`movi`+`sub` large frames),
+ *        locates the `s32i a0, sp, off` spill (or `aX`-indexed spill for frames
+ *        > 1020 bytes), and validates the instruction stream between prologue
+ *        and `pc`.
+ *   4. GCC 16 `addmi` & split prologues (`> 2048 B` / two-stage frames):
+ *      GCC 16 emits `addmi sp, sp, imm*256` (`b0=0x12, b1=0xd1`), `l32r`+`sub`
+ *      constants, or split prologues (`addi sp, sp, -small` + `s32i a0, sp,
+ *      off` + `addmi sp, sp, -large`) for large frames. `decode_sp_adj()`,
+ *      `resolve_reg_backward()`, `resolve_aX_offset_in_span()`, and
+ *      `try_split_prologue()` reconstruct the combined stack size and `a0` slot
+ *      offset accurately.
+ *   5. `skip_j_pad()` & `op0_b2_valid[8]`:
+ *      After unconditional `j` / `jx` instructions, the assembler/linker may
+ *      insert 0..3 zero-byte alignment padding before the next basic block or
+ *      function. `skip_j_pad()` probes candidate padding lengths (0..3) and
+ *      validates up to 6 following instructions using the 256-bit `op0_b2_valid`
+ *      sub-opcode bitmap for `op0 == 0` 24-bit instructions, backing off if an
+ *      invalid opcode is encountered.
+ */
+
 #include <stdint.h>
 #include <stdbool.h>
 #include <stddef.h>
@@ -24,33 +74,52 @@
 
 extern const uint8_t _text_start[], _text_end[], _iram_start[], _iram_text_end[];
 
+/** @brief Inclusive-start / exclusive-end bounds of an executable code region. */
 typedef struct {
-    uint32_t start;
-    uint32_t end;
+    uint32_t start; /**< Region start virtual address */
+    uint32_t end;   /**< Region exclusive end virtual address */
 } bt_region_t;
 
+/** @brief Mutable unwinder cursor passed between forward and backward phases. */
 typedef struct {
-    bt_region_t reg;
-    uint32_t pc;
-    uint32_t sp;
+    bt_region_t reg; /**< Bounding code region for current PC */
+    uint32_t pc;     /**< Current (then resolved caller) PC */
+    uint32_t sp;     /**< Current (then resolved caller) SP */
 } bt_state_t;
 
+/**
+ * @brief Forward-probe classification returned via `FWD_PACK(kind, dealloc)`.
+ */
 enum {
-    FWD_OTHER = 0,
-    FWD_LEAF_NO_STK = 1,
-    FWD_LEAF_WITH_STK = 2,
-    FWD_RESOLVED = 3
+    FWD_OTHER = 0,          /**< Forward probe inconclusive; fall back to backward scan */
+    FWD_LEAF_NO_STK = 1,    /**< Leaf frame with no stack deallocation seen */
+    FWD_LEAF_WITH_STK = 2,  /**< Possible leaf/epilogue deallocation awaiting backward verify */
+    FWD_RESOLVED = 3        /**< Caller PC (and SP if adjusted) fully resolved */
 };
 
+/** @brief Pack a `FWD_*` kind (bits 31:28) and stack deallocation size (bits 27:0). */
 #define FWD_PACK(k, d)  ((((uint32_t)(k)) << 28) | ((uint32_t)(d) & 0x0fffffffu))
+/** @brief Extract `FWD_*` classification from a packed forward-probe result. */
 #define FWD_KIND(p)     ((p) >> 28)
+/** @brief Extract pending stack deallocation bytes from a packed forward-probe result. */
 #define FWD_DEALLOC(p)  ((p) & 0x0fffffffu)
 
+/** @brief Extract instruction byte 0 (opcode nibble `b0[3:0]`, bit 3 = 16-bit dense flag). */
 #define INSN_B0(x)  ((x) & 0xffu)
+/** @brief Extract instruction byte 1. */
 #define INSN_B1(x)  (((x) >> 8) & 0xffu)
+/** @brief Extract instruction byte 2 (24-bit instructions only). */
 #define INSN_B2(x)  (((x) >> 16) & 0xffu)
+/** @brief Extract decoded instruction length in bytes (2 or 3; 0 = invalid). */
 #define INSN_LEN(x) (((x) >> 24) & 0xffu)
 
+/**
+ * @brief Resolve the executable code region (`.flash.text`, `.iram0.text`, or Mask ROM) containing @p pc.
+ *
+ * @param pc  Candidate instruction address.
+ * @param reg Output bounds structure populated when @p pc is valid.
+ * @return true if @p pc falls within Flash, IRAM0 text, or Mask ROM; false otherwise.
+ */
 static bool
 code_region_bounds(uint32_t pc, bt_region_t *reg)
 {
@@ -76,6 +145,7 @@ code_region_bounds(uint32_t pc, bt_region_t *reg)
     return false;
 }
 
+/** @brief Return true if @p pc lies within `.flash.text`, `.iram0.text`, or Mask ROM. */
 static inline __attribute__((always_inline)) bool
 pc_in_code(uint32_t pc)
 {
@@ -84,11 +154,24 @@ pc_in_code(uint32_t pc)
            (pc >= (uint32_t)ROM_BASE && pc < (uint32_t)(ROM_BASE + ROM_SIZE));
 }
 
+/**
+ * @brief Public API: check whether @p pc points into a valid executable code section.
+ *
+ * @param pc Candidate program counter pointer.
+ * @return 1 if @p pc is inside Flash text, IRAM0 text, or Mask ROM; 0 otherwise.
+ */
 int xt_pc_is_valid(const void *pc)
 {
     return pc_in_code((uint32_t)(uintptr_t)pc) ? 1 : 0;
 }
 
+/**
+ * @brief Perform a guaranteed 32-bit aligned word read from code memory.
+ *
+ * Uses `__builtin_memcpy` plus an empty inline-asm barrier (`+r`) so GCC
+ * always emits `l32i` and never narrows subsequent byte extractions into `l8ui`
+ * against word-only IRAM/ROM buses (avoiding recursive `LoadStoreError`).
+ */
 static inline __attribute__((always_inline)) uint32_t
 read_aligned_u32(uint32_t aligned_addr)
 {
@@ -98,6 +181,9 @@ read_aligned_u32(uint32_t aligned_addr)
     return val;
 }
 
+/**
+ * @brief Safely read one byte at @p addr within @p reg using an aligned 32-bit load.
+ */
 static inline __attribute__((always_inline)) uint32_t
 read_code_u8(uint32_t addr, const bt_region_t *reg)
 {
@@ -111,6 +197,9 @@ read_code_u8(uint32_t addr, const bt_region_t *reg)
     return (val >> ((addr & 3u) * 8u)) & 0xffu;
 }
 
+/**
+ * @brief Bounds-checked 32-bit aligned read from code region @p reg (for `l32r` literals).
+ */
 static inline __attribute__((always_inline)) bool
 read_code_u32(uint32_t addr, const bt_region_t *reg, uint32_t *out)
 {
@@ -125,6 +214,9 @@ read_code_u32(uint32_t addr, const bt_region_t *reg, uint32_t *out)
     return true;
 }
 
+/**
+ * @brief Bounds- and alignment-checked 32-bit read from DRAM stack memory.
+ */
 static inline __attribute__((always_inline)) bool
 read_stack_u32(uint32_t addr, uint32_t *out)
 {
@@ -136,6 +228,13 @@ read_stack_u32(uint32_t addr, uint32_t *out)
     return true;
 }
 
+/**
+ * @brief Fetch and length-tag a 16-bit (dense) or 24-bit Xtensa LX106 instruction at @p pc.
+ *
+ * Determines instruction width from bit 3 of byte 0 (`(b0 & 0x08) ? 2 : 3`),
+ * handles cross-word boundary spans via two aligned `read_aligned_u32()` loads,
+ * and packs length in bits 31:24 (`INSN_LEN`). Returns 0 if out of bounds.
+ */
 static __attribute__((noinline)) uint32_t
 fetch_insn(uint32_t pc, const bt_region_t *reg)
 {
@@ -155,9 +254,21 @@ fetch_insn(uint32_t pc, const bt_region_t *reg)
     return (raw & mask) | (l << 24);
 }
 
+/**
+ * @brief Skip 0..3 alignment zero-padding bytes following an unconditional `j` or `jx`.
+ *
+ * Counts up to 3 consecutive `0x00` bytes starting at @p addr (capped by @p bound),
+ * then validates up to 6 instructions starting from `cand_end` (following `j`
+ * chains). `op0_b2_valid[8]` is a 256-bit lookup table indexed by byte 2 of
+ * `op0 == 0` 24-bit instructions (`QRST` sub-opcodes) so invalid padding byte
+ * alignments are rejected immediately; on mismatch, backs off one byte at a
+ * time (`back++`) in case the trailing `0x00` bytes belong to the first
+ * real instruction rather than alignment padding.
+ */
 static __attribute__((noinline)) uint32_t
 skip_j_pad(uint32_t addr, uint32_t bound, const bt_region_t *reg)
 {
+    /* 256-bit valid `b2` bitmap for 24-bit `op0 == 0` (QRST) Xtensa LX106 instructions. */
     static const uint32_t op0_b2_valid[8] = { 0x003b003bu, 0x003b003bu, 0x0038003bu, 0x0038003bu, 0x003b003fu, 0x003f003fu, 0x00330033u, 0x00310031u };
     if (addr < reg->start) {
         return addr;
@@ -290,6 +401,7 @@ skip_j_pad(uint32_t addr, uint32_t bound, const bt_region_t *reg)
     }
 }
 
+/** @brief Return true if @p insn is `ill`, `ill.n`, `break`, or `break.n`. */
 static inline __attribute__((always_inline)) bool
 is_trap_insn(uint32_t insn)
 {
@@ -304,6 +416,7 @@ is_trap_insn(uint32_t insn)
            ((b0 & 0x0fu) == 0x00u && (b1 & 0xf0u) == 0x40u && b2 == 0x00u);
 }
 
+/** @brief Return true if @p insn is `ret.n` (`0xf00d`) or `ret` (`0x000080`). */
 static inline __attribute__((always_inline)) bool
 is_ret_insn(uint32_t insn)
 {
@@ -313,12 +426,14 @@ is_ret_insn(uint32_t insn)
     return (insn & 0xffffffu) == 0x000080u;
 }
 
+/** @brief Return true if @p insn is `rfe` (`0x003000`). */
 static inline __attribute__((always_inline)) bool
 is_rfe_insn(uint32_t insn)
 {
     return INSN_LEN(insn) == 3u && (insn & 0xffffffu) == 0x003000u;
 }
 
+/** @brief Return true if @p insn is `call0` or `callx0`. */
 static inline __attribute__((always_inline)) bool
 is_call_insn(uint32_t insn)
 {
@@ -330,6 +445,7 @@ is_call_insn(uint32_t insn)
            ((insn & 0xfff0ffu) == 0x0000c0u);
 }
 
+/** @brief Decode `jx aR`; on match writes `reg_out = R` and returns true. */
 static inline __attribute__((always_inline)) bool
 is_jx_insn(uint32_t insn, uint32_t *reg_out)
 {
@@ -340,6 +456,7 @@ is_jx_insn(uint32_t insn, uint32_t *reg_out)
     return false;
 }
 
+/** @brief Decode unconditional `j target` (`cur + 4 + sext(imm18)`). */
 static inline __attribute__((always_inline)) bool
 decode_j_target(uint32_t cur, uint32_t insn, uint32_t *tgt_out)
 {
@@ -352,6 +469,7 @@ decode_j_target(uint32_t cur, uint32_t insn, uint32_t *tgt_out)
     return true;
 }
 
+/** @brief Decode `s32i a0, aBase, off` or `s32i.n a0, aBase, off`. */
 static inline __attribute__((always_inline)) bool
 decode_s32i_a0(uint32_t insn, uint32_t *base_out, uint32_t *off_out)
 {
@@ -370,6 +488,7 @@ decode_s32i_a0(uint32_t insn, uint32_t *base_out, uint32_t *off_out)
     return false;
 }
 
+/** @brief Decode `l32i a0, aBase, off` or `l32i.n a0, aBase, off`. */
 static inline __attribute__((always_inline)) bool
 decode_l32i_a0(uint32_t insn, uint32_t *base_out, uint32_t *off_out)
 {
@@ -389,6 +508,7 @@ decode_l32i_a0(uint32_t insn, uint32_t *base_out, uint32_t *off_out)
 }
 
 #ifdef CONFIG_ESP_BACKTRACE_FRAME0_LOOP_PROBE
+/** @brief Decode conditional branches (`beqz.n`/`bnez.n`, `b*i`, `b*z`, `b*`) to target PC. */
 static inline __attribute__((always_inline)) bool
 decode_cond_branch_target(uint32_t cur, uint32_t insn, uint32_t *tgt_out)
 {
@@ -421,6 +541,7 @@ decode_cond_branch_target(uint32_t cur, uint32_t insn, uint32_t *tgt_out)
 }
 #endif
 
+/** @brief Return true if @p insn writes general-purpose register `a[reg_idx]`. */
 static __attribute__((noinline)) bool
 insn_writes_reg(uint32_t insn, uint32_t reg_idx)
 {
@@ -474,6 +595,7 @@ insn_writes_reg(uint32_t insn, uint32_t reg_idx)
     return false;
 }
 
+/** @brief Verify `[start, end)` decodes cleanly with no trap instructions. */
 static __attribute__((noinline)) bool
 verify_strict_stream(uint32_t start, uint32_t end, const bt_region_t *reg)
 {
@@ -491,6 +613,7 @@ verify_strict_stream(uint32_t start, uint32_t end, const bt_region_t *reg)
     return cur == end;
 }
 
+/** @brief Resolve a PC-relative `l32r` literal load into `*out`. */
 static inline __attribute__((always_inline)) bool
 resolve_l32r_val(uint32_t p_l32r, uint32_t insn, const bt_region_t *reg, int32_t *out)
 {
@@ -508,6 +631,7 @@ resolve_l32r_val(uint32_t p_l32r, uint32_t insn, const bt_region_t *reg, int32_t
     return true;
 }
 
+/** @brief Verify `[start, end)` is straight-line code that does not clobber @p reg_idx (or `a1` if @p forbid_a1). */
 static inline __attribute__((always_inline)) bool
 is_clean_reg_stream(uint32_t start, uint32_t end, uint32_t reg_idx, uint32_t forbid_a1,
                     const bt_region_t *reg)
@@ -532,8 +656,15 @@ is_clean_reg_stream(uint32_t start, uint32_t end, uint32_t reg_idx, uint32_t for
     return cur == end;
 }
 
-/* reg_and_mode: bits 0..3 = reg_idx, bit 4 = mode_addmi (0=const, 1=addmi aR,a1,hi)
- * Returns 0 on failure, or (1ULL << 32) | (uint32_t)val on success. */
+/**
+ * @brief Search backward up to 32 bytes from @p p to resolve a constant or `addmi aR, a1, hi` loaded into `aR`.
+ *
+ * @param p            Address of consumer instruction (`addi`, `add`/`sub`, `s32i`, `l32i`).
+ * @param reg_and_mode Bits 0..3 = `reg_idx`, bit 4 = mode (`0`: `movi`/`movi.n`/`l32r` constant;
+ *                     `1`: `addmi aR, a1, imm*256` base-offset pair emitted by GCC 16).
+ * @param reg          Code region bounds.
+ * @return `(1ULL << 32) | (uint32_t)val` on success, or `0ULL` on failure.
+ */
 static __attribute__((noinline)) uint64_t
 resolve_reg_backward(uint32_t p, uint32_t reg_and_mode, const bt_region_t *reg)
 {
@@ -581,7 +712,16 @@ resolve_reg_backward(uint32_t p, uint32_t reg_and_mode, const bt_region_t *reg)
     return 0ULL;
 }
 
-/* Returns 0 on failure, or (delta | is_large_bit0) since valid deltas are 16-byte aligned */
+/**
+ * @brief Decode a stack-pointer adjustment instruction at @p p (`addi a1`, `addmi a1`, `add.n`/`add`/`sub` via `aR`).
+ *
+ * Handles both compact prologues/epilogues and GCC 16 large-frame sequences
+ * (`addmi a1, a1, imm*256` followed by `addi a1, aR, imm8`, or `l32r`/`movi` +
+ * `add`/`sub`).
+ *
+ * @return `0` on non-SP-adjust or invalid delta, or `(delta | is_large_bit0)` where
+ *         valid stack deltas are 16-byte aligned and bit 0 flags multi-insn/large forms.
+ */
 static __attribute__((noinline)) int32_t
 decode_sp_adj(uint32_t p, uint32_t insn, const bt_region_t *reg)
 {
@@ -661,6 +801,9 @@ decode_sp_adj(uint32_t p, uint32_t insn, const bt_region_t *reg)
     return 0;
 }
 
+/**
+ * @brief Confirm `jx a[jx_reg]` at @p cur is a tail call (preceded cleanly by `l32r` target or SP restore).
+ */
 static __attribute__((noinline)) bool
 has_preceding_tail_jx(uint32_t cur, uint32_t jx_reg, const bt_region_t *reg)
 {
@@ -698,6 +841,9 @@ has_preceding_tail_jx(uint32_t cur, uint32_t jx_reg, const bt_region_t *reg)
     return false;
 }
 
+/**
+ * @brief Detect whether an epilogue `addi a1, ...` at @p p_alloc belongs to an active split frame already holding saved `a0`.
+ */
 static __attribute__((noinline)) bool
 has_active_split_before_pc(uint32_t p_alloc, uint32_t pc, const bt_region_t *reg)
 {
@@ -740,6 +886,9 @@ has_active_split_before_pc(uint32_t p_alloc, uint32_t pc, const bt_region_t *reg
 }
 
 #ifdef CONFIG_ESP_BACKTRACE_FRAME0_LOOP_PROBE
+/**
+ * @brief Probe a backward-jump loop body `[jt, cur)` to locate its forward exit, `ret`, or epilogue SP restore.
+ */
 static __attribute__((noinline)) uint64_t
 probe_backward_loop(uint32_t jt, uint32_t cur, uint32_t limit, uint32_t max_fwd_br,
                     uint32_t saw_l32i_a0, const bt_region_t *reg)
@@ -850,6 +999,18 @@ probe_backward_loop(uint32_t jt, uint32_t cur, uint32_t limit, uint32_t max_fwd_
 }
 #endif
 
+/**
+ * @brief Frame-0 forward instruction probe from `st->pc` when `lr` (`a0`) is live.
+ *
+ * Distinguishes three Frame-0 cases before resorting to backward prologue scan:
+ *   1. Leaf or post-restore epilogue (`ret`/`ret.n`/`rfe`/tail-`jx`) -> resolves
+ *      directly to `lr` (`FWD_RESOLVED`) or reads caller PC from stack if an
+ *      epilogue `l32i a0` + `addi a1` pair was executed.
+ *   2. Leaf function that allocated a stack frame (`FWD_LEAF_WITH_STK`), packing
+ *      the epilogue deallocation size into `FWD_DEALLOC` for verification by
+ *      `scan_prologue_backward()`.
+ *   3. Non-leaf function body (`FWD_OTHER`) -> hands off to backward scan.
+ */
 static __attribute__((noinline)) uint32_t
 probe_frame0_forward(bt_state_t *st, uint32_t lr)
 {
@@ -1062,6 +1223,9 @@ probe_frame0_forward(bt_state_t *st, uint32_t lr)
     return FWD_PACK(FWD_OTHER, 0u);
 }
 
+/**
+ * @brief Track `aX = a1 + const` across `[span_start, target_pc)` for >1020 B frames that spill `a0` via `aX`.
+ */
 static __attribute__((noinline)) uint64_t
 resolve_aX_offset_in_span(uint32_t span_start, uint32_t target_pc, uint32_t reg_idx,
                           const bt_region_t *reg)
@@ -1105,6 +1269,9 @@ resolve_aX_offset_in_span(uint32_t span_start, uint32_t target_pc, uint32_t reg_
     return 0ULL;
 }
 
+/**
+ * @brief Check whether `pc` falls after an epilogue `l32i a0` restore inside `[span_start, pc)`.
+ */
 static __attribute__((noinline)) bool
 has_epilogue_l32i_a0_in_span(uint32_t span_start, uint32_t pc, const bt_region_t *reg)
 {
@@ -1145,6 +1312,9 @@ has_epilogue_l32i_a0_in_span(uint32_t span_start, uint32_t pc, const bt_region_t
     return false;
 }
 
+/**
+ * @brief Reject candidate spans `[start, end)` that cross `rfe`, `call0; ill`, or `ret; ill` function boundaries.
+ */
 static __attribute__((noinline)) bool
 no_crossed_hard_boundary(uint32_t start, uint32_t end, const bt_region_t *reg)
 {
@@ -1172,6 +1342,9 @@ no_crossed_hard_boundary(uint32_t start, uint32_t end, const bt_region_t *reg)
     return true;
 }
 
+/**
+ * @brief Verify `[start, end)` is a valid leaf-function stream matching @p total_stk and @p need_pend.
+ */
 static __attribute__((noinline)) bool
 verify_leaf_stream(uint32_t start, uint32_t end, uint32_t total_stk, uint32_t need_pend,
                    const bt_region_t *reg)
@@ -1286,6 +1459,13 @@ verify_leaf_stream(uint32_t start, uint32_t end, uint32_t total_stk, uint32_t ne
     return true;
 }
 
+/**
+ * @brief Handle GCC 16 split prologues where `addi a1, -small` + `s32i a0, a1` precede `addmi a1, -large`.
+ *
+ * When GCC 16 allocates >2048 B or splits callee-save spills before a large frame
+ * adjustment, the `s32i a0` spill occurs inside the initial `small` sub-frame
+ * prior to @p p. Returns packed `(small | (a0_off << 8)) << 32 | cand_a0_pc`.
+ */
 static __attribute__((noinline)) uint64_t
 try_split_prologue(uint32_t p, const bt_region_t *reg)
 {
@@ -1335,6 +1515,15 @@ try_split_prologue(uint32_t p, const bt_region_t *reg)
     return 0ULL;
 }
 
+/**
+ * @brief Scan backward from `st->pc` (up to 8 KiB) to match the enclosing Call0 prologue.
+ *
+ * Locates a negative stack adjustment (`delta < 0`), merges adjacent `addi`/`addmi`
+ * or GCC 16 split prologues, resolves `s32i a0, sp/aX, off`, validates stream
+ * boundaries, reads the saved return address from `st->sp + eff_a0_off`, and
+ * advances `st->pc` / `st->sp`. Falls back to leaf/Frame-0 `lr` resolution when
+ * `lr != 0` and no `a0` spill precedes `pc`.
+ */
 static __attribute__((noinline)) int
 scan_prologue_backward(bt_state_t *st, uint32_t lr, uint32_t fwd_packed)
 {
@@ -1490,6 +1679,16 @@ scan_prologue_backward(bt_state_t *st, uint32_t lr, uint32_t fwd_packed)
     return 0;
 }
 
+/**
+ * @brief Public API: unwind a single Call0 stack frame from `(i_pc, i_sp, i_lr)` to `(o_pc, o_sp)`.
+ *
+ * @param i_pc Current frame PC.
+ * @param i_sp Current frame SP (must be 4-byte aligned in DRAM).
+ * @param i_lr Live `a0` link register for Frame 0 (pass `NULL` for deeper frames).
+ * @param o_pc Output caller PC.
+ * @param o_sp Output caller SP.
+ * @return 1 if the caller frame was resolved; 0 on invalid inputs or unwind termination.
+ */
 int xt_retaddr_callee(const void *i_pc, const void *i_sp, const void *i_lr, void **o_pc, void **o_sp)
 {
     bt_state_t st;
@@ -1525,6 +1724,12 @@ int xt_retaddr_callee(const void *i_pc, const void *i_sp, const void *i_lr, void
     return 0;
 }
 
+/**
+ * @brief Public API: return the caller PC @p lvl frames above the caller of `xt_return_address()`.
+ *
+ * @param lvl Frame depth (`0` = immediate caller's return address, up to `31`).
+ * @return Caller return address, or `NULL` if @p lvl is out of range or unwinding terminates.
+ */
 __attribute__((noinline)) void *xt_return_address(int lvl)
 {
     if (lvl < 0 || lvl >= 32) {

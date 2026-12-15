@@ -45,6 +45,7 @@ INPUT = \
     ../../components/esp8266/include/esp_sleep.h \
     ## System
     ../../components/esp8266/include/esp_system.h \
+    ../../components/esp8266/include/esp8266/backtrace.h \
     ## Memory Allocation
     ../../components/heap/include/esp_heap_caps.h \
     ../../components/heap/include/esp_heap_trace.h \

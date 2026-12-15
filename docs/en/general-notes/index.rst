@@ -23,7 +23,7 @@ We split the native OTA example into several sub-examples to let custemors to ch
 3. 802.11n only AP
 ^^^^^^^^^^^^^^^^^^
 
-For better compatibility, the SDK is in bg mode by default. And application can set it to be bgn mode for reconnecting when it fails to connect some 11n only APs, refer to the `examples/wifi/simple_wifi <https://github.com/espressif/ESP8266_RTOS_SDK/tree/master/examples/wifi/simple_wifi/>`_.
+The SDK defaults to ``bgn`` (802.11b/g/n) mode on both STA and SoftAP interfaces (``WIFI_PROTOCOL_11B | WIFI_PROTOCOL_11G | WIFI_PROTOCOL_11N``), allowing connection to 11n-only APs out of the box. Applications can still customize active protocols via ``esp_wifi_set_protocol()``; refer to :example:`wifi/getting_started/station` for basic Wi-Fi station setup.
 
 4. JTAG I/O
 ^^^^^^^^^^^
