@@ -28,12 +28,30 @@
 
 /* Scheduler includes. */
 
+/**
+ * @file port.c
+ * @brief FreeRTOS Call0 scheduler, tick timer, ISR dispatch, and locking port for ESP8266 (LX106).
+ *
+ * Interrupt & Lock Hierarchy:
+ *   1. `vPortEnterCritical()` / `vPortExitCritical()`:
+ *      Maintains `uxCriticalNesting` and masks CPU Level-1..3 interrupts via
+ *      `portDISABLE_INTERRUPTS()` (`rsil cpu_sr, XCHAL_EXCM_LEVEL`), while
+ *      leaving the external Level-3 NMI (MAC/hardware FIQ) enabled. Guarded by
+ *      `NMIIrqIsOn == 0` so NMI context never mutates task critical-section state.
+ *   2. `vPortETSIntrLock()` / `vPortETSIntrUnlock()`:
+ *      Higher in the lock hierarchy: enters `vPortEnterCritical()` first, then
+ *      momentarily masks `NMI_INT_ENABLE_REG` while restricting `INT_ENA_WDEV`
+ *      to `WDEV_TSF0_REACH_INT` (unless `ESP_NMI_IS_CLOSED()`). This blocks
+ *      Wi-Fi MAC NMI callbacks across flash-cache-disabled or timing-critical
+ *      hardware windows without dropping TSF0 reach events, then restores
+ *      `WDEV_INTEREST_EVENT` before calling `vPortExitCritical()` on unlock.
+ */
+
+#include <stddef.h>
 #include <stdint.h>
 #include <string.h>
 
 #include <xtensa/config/core.h>
-#include <xtensa/tie/xt_interrupt.h>
-#include <xtensa/tie/xt_timer.h>
 
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
@@ -50,6 +68,19 @@
 #include "esp8266/rom_functions.h"
 #include "driver/soc.h"
 #include "esp_private/esp_system_internal.h"
+
+_Static_assert(XT_STK_FRMSZ == 0x50, "XT_STK_FRMSZ must match 80-byte Call0 interrupt frame");
+_Static_assert(offsetof(XtExcFrame, exit) == XT_STK_EXIT, "XtExcFrame.exit offset mismatch");
+_Static_assert(offsetof(XtExcFrame, pc) == XT_STK_PC, "XtExcFrame.pc offset mismatch");
+_Static_assert(offsetof(XtExcFrame, ps) == XT_STK_PS, "XtExcFrame.ps offset mismatch");
+_Static_assert(offsetof(XtExcFrame, a0) == XT_STK_A0, "XtExcFrame.a0 offset mismatch");
+_Static_assert(offsetof(XtExcFrame, a1) == XT_STK_A1, "XtExcFrame.a1 offset mismatch");
+_Static_assert(offsetof(XtExcFrame, a15) == XT_STK_A15, "XtExcFrame.a15 offset mismatch");
+_Static_assert(offsetof(XtExcFrame, sar) == XT_STK_SAR, "XtExcFrame.sar offset mismatch");
+_Static_assert(offsetof(XtExcFrame, exccause) == XT_STK_EXCCAUSE, "XtExcFrame.exccause offset mismatch");
+_Static_assert(offsetof(XtExcFrame, excvaddr) == XT_STK_EXCVADDR, "XtExcFrame.excvaddr offset mismatch");
+_Static_assert(sizeof(XtExcFrame) == XT_STK_EXCVADDR + 4, "sizeof(XtExcFrame) must match exit..excvaddr");
+_Static_assert(((sizeof(XtExcFrame) + 15U) & ~15U) == PANIC_STK_FRMSZ, "PANIC_STK_FRMSZ must be 16-byte aligned sizeof(XtExcFrame)");
 
 #define SET_STKREG(r,v)     sp[(r) >> 2] = (uint32_t)(v)
 #define PORT_ASSERT(x)      do { if (!(x)) {esp_panic_printf("%s %u\n", "rtos_port", __LINE__); while(1){}; }} while (0)
@@ -80,11 +111,28 @@ static uint32_t s_switch_ctx_flag;
 void vPortEnterCritical(void);
 void vPortExitCritical(void);
 
+/**
+ * @brief Request a deferred context switch before exiting the current Level-1 ISR.
+ */
 void IRAM_ATTR portYIELD_FROM_ISR(void)
 {
     s_switch_ctx_flag = 1;
 }
 
+/**
+ * @brief Initialize a Call0 task stack frame (`XtExcFrame`) at @p stack_top.
+ *
+ * Aligns the 80-byte (`XT_STK_FRMSZ`) frame to 16 bytes, clears it, sets
+ * entry PC, return address (`_exit`), pre-frame `XT_STK_A1` for Call0 backtrace
+ * termination, argument `a2 = param`, exit vector `_xt_user_exit`, and initial
+ * `PS = PS_UM | PS_EXCM` (cleared by `rfe` on first dispatch).
+ *
+ * @param stack_top Pointer to the highest word of the allocated task stack.
+ * @param _entry    Task entry function pointer.
+ * @param param     Opaque pointer passed in `a2` to @p _entry.
+ * @param _exit     Optional task-exit return address stored in `a0` (NULL for GDB termination).
+ * @return Initial task stack pointer (`pxTopOfStack`).
+ */
 uint8_t *__cpu_init_stk(uint8_t *stack_top, void (*_entry)(void *), void *param, void (*_exit)(void))
 {
 
@@ -112,8 +160,8 @@ uint8_t *__cpu_init_stk(uint8_t *stack_top, void (*_entry)(void *), void *param,
 }
 
 #ifndef DISABLE_FREERTOS
-/*
- * See header file for description.
+/**
+ * @brief FreeRTOS portable wrapper that initializes a new task's stack via `__cpu_init_stk()`.
  */
 StackType_t *pxPortInitialiseStack(StackType_t *pxTopOfStack, pdTASK_CODE pxCode, void *pvParameters)
 {
@@ -121,6 +169,12 @@ StackType_t *pxPortInitialiseStack(StackType_t *pxTopOfStack, pdTASK_CODE pxCode
 }
 #endif
 
+/**
+ * @brief Trigger a PendSV-equivalent software interrupt (`ETS_SOFT_INUM`) for task yield.
+ *
+ * @param req `1` to set `s_switch_ctx_flag` inside a critical section and pend IRQ;
+ *            `2` to assert `ETS_SOFT_INUM` directly.
+ */
 void IRAM_ATTR PendSV(int req)
 {
     if (req == 1) {
@@ -133,6 +187,11 @@ void IRAM_ATTR PendSV(int req)
     }
 }
 
+/**
+ * @brief Software interrupt handler (`ETS_SOFT_INUM`) polling deferred MAC work.
+ *
+ * @param arg Unused ISR argument.
+ */
 void IRAM_ATTR SoftIsrHdl(void* arg)
 {
     extern int MacIsrSigPostDefHdl(void);
@@ -143,12 +202,18 @@ void IRAM_ATTR SoftIsrHdl(void* arg)
 }
 
 #ifdef ESP_ENABLE_ESP_OS_TICKS
+/**
+ * @brief Increment the optional 64-bit OS tick counter by @p ticks.
+ */
 void IRAM_ATTR esp_increase_tick_cnt(const TickType_t ticks)
 {
     g_esp_os_ticks += ticks;
 }
 #endif
 
+/**
+ * @brief Re-arm `CCOMPARE0` ahead of `CCOUNT` and recover any missed OS ticks.
+ */
 void IRAM_ATTR vPortCheckCCompareAndRecover(void){
     /* shared with xPortSysTickHandle and os_update_cpu_frequency */
 
@@ -199,6 +264,15 @@ void IRAM_ATTR vPortCheckCCompareAndRecover(void){
 #endif
 }
 
+/**
+ * @brief FreeRTOS system tick ISR (`ETS_MAX_INUM` / `CCOMPARE0`).
+ *
+ * Advances `CCOMPARE0`, recovers any missed ticks after long interrupt-masked
+ * windows (e.g. SPI flash erase), updates `g_esp_os_us`, and calls
+ * `xTaskIncrementTick()` to schedule a context switch if required.
+ *
+ * @param p Unused ISR argument.
+ */
 void IRAM_ATTR xPortSysTickHandle(void *p)
 {
     uint32_t new_ccompare;
@@ -218,11 +292,25 @@ void IRAM_ATTR xPortSysTickHandle(void *p)
  */
 int esp_clk_cpu_freq(void)
 {
-    return _xt_tick_divisor * XT_TICK_PER_SEC;
+    return _xt_tick_divisor * CONFIG_FREERTOS_HZ;
 }
 
-/*
- * See header file for description.
+/**
+ * @brief Arm CCOMPARE0 for the first OS tick and unmask the tick timer IRQ.
+ *
+ * Reads the current CCOUNT cycle counter, programs CCOMPARE0 one tick interval
+ * ahead using _xt_tick_divisor, and unmasks ETS_MAX_INUM (timer 0 interrupt).
+ */
+void _xt_tick_timer_init(void)
+{
+    soc_set_ccompare(soc_get_ccount() + _xt_tick_divisor);
+    _xt_isr_unmask(1U << ETS_MAX_INUM);
+}
+
+/**
+ * @brief Attach software/tick ISRs, initialize `CCOUNT`/`CCOMPARE0`, and start the first task.
+ *
+ * @return Never returns under normal execution (`pdTRUE` unreachable).
  */
 portBASE_TYPE xPortStartScheduler(void)
 {
@@ -243,7 +331,7 @@ portBASE_TYPE xPortStartScheduler(void)
     _xt_isr_attach(ETS_MAX_INUM, xPortSysTickHandle, NULL);
 
     /* Initialize system tick timer interrupt and schedule the first tick. */
-    _xt_tick_divisor = xtbsp_clock_freq_hz() / XT_TICK_PER_SEC;
+    _xt_tick_divisor = CPU_CLK_FREQ / CONFIG_FREERTOS_HZ;
 
     g_esp_boot_ccount = soc_get_ccount();
     soc_set_ccount(0);
@@ -258,6 +346,13 @@ portBASE_TYPE xPortStartScheduler(void)
     return pdTRUE;
 }
 
+/**
+ * @brief Relocate an existing `XtExcFrame` onto @p newStackTop and fix `XT_STK_A1`.
+ *
+ * @param newStackTop Destination frame address in the new stack.
+ * @param oldStackTop Source frame address.
+ * @param stackSize   Number of bytes to copy from @p oldStackTop.
+ */
 void vPortInitContextFromOldStack(StackType_t *newStackTop, StackType_t *oldStackTop, UBaseType_t stackSize)
 {
     uintptr_t *sp;
@@ -267,6 +362,9 @@ void vPortInitContextFromOldStack(StackType_t *newStackTop, StackType_t *oldStac
     sp[XT_STK_A1 / sizeof(uintptr_t)] = (uintptr_t)sp + XT_STK_FRMSZ;
 }
 
+/**
+ * @brief FreeRTOS portable scheduler-stop stub (unused on bare-metal ESP8266).
+ */
 void vPortEndScheduler(void)
 {
     /* It is unlikely that the CM3 port will require this function as there
@@ -278,6 +376,13 @@ void vPortEndScheduler(void)
 
 static char ClosedLv1Isr = 0;
 
+/**
+ * @brief Enter a nestable Level-1..3 critical section (`uxCriticalNesting`).
+ *
+ * Disables CPU interrupts up to `XCHAL_EXCM_LEVEL` on the outermost entry
+ * while leaving Level-3 NMI active; no-op when called from NMI context
+ * (`NMIIrqIsOn != 0`).
+ */
 void IRAM_ATTR vPortEnterCritical(void)
 {
     if (NMIIrqIsOn == 0) {
@@ -290,6 +395,12 @@ void IRAM_ATTR vPortEnterCritical(void)
 }
 /*-----------------------------------------------------------*/
 
+/**
+ * @brief Exit one nesting level of a critical section entered via `vPortEnterCritical()`.
+ *
+ * Re-enables interrupts once `uxCriticalNesting` drops to 0. Asserts if called
+ * when `uxCriticalNesting == 0` outside NMI context.
+ */
 void IRAM_ATTR vPortExitCritical(void)
 {
     if (NMIIrqIsOn == 0) {
@@ -309,6 +420,9 @@ void IRAM_ATTR vPortExitCritical(void)
     }
 }
 
+/**
+ * @brief Print current `uxCriticalNesting` and pending context-switch flag for diagnostics.
+ */
 void show_critical_info(void)
 {
     ets_printf("ShowCritical:%u\n", uxCriticalNesting);
@@ -318,6 +432,9 @@ void show_critical_info(void)
 #ifdef ESP_DPORT_CLOSE_NMI
 static int s_nmi_is_closed;
 
+/**
+ * @brief Permanently clear DPORT NMI enable bit and mark NMI closed.
+ */
 void esp_dport_close_nmi(void)
 {
     vPortEnterCritical();
@@ -331,6 +448,13 @@ void esp_dport_close_nmi(void)
 #define ESP_NMI_IS_CLOSED()     0
 #endif
 
+/**
+ * @brief Acquire ETS interrupt + Wi-Fi MAC NMI lock (outermost lock tier).
+ *
+ * Acquires `vPortEnterCritical()`, then momentarily masks `NMI_INT_ENABLE_REG`
+ * while narrowing `INT_ENA_WDEV` to `WDEV_TSF0_REACH_INT` so Wi-Fi MAC NMI
+ * handlers cannot fire until `vPortETSIntrUnlock()`.
+ */
 void IRAM_ATTR vPortETSIntrLock(void)
 {
     if (NMIIrqIsOn == 0) {
@@ -350,6 +474,12 @@ void IRAM_ATTR vPortETSIntrLock(void)
     }
 }
 
+/**
+ * @brief Release ETS lock acquired via `vPortETSIntrLock()`.
+ *
+ * Restores `INT_ENA_WDEV = WDEV_INTEREST_EVENT` under a brief DPORT NMI gate
+ * before calling `vPortExitCritical()`.
+ */
 void IRAM_ATTR vPortETSIntrUnlock(void)
 {
     if (NMIIrqIsOn == 0) {
@@ -386,12 +516,27 @@ bool interrupt_is_disable(void)
 static _xt_isr_entry s_isr[16];
 static uint8_t s_xt_isr_status = 0;
 
+/**
+ * @brief Register a Level-1 interrupt handler @p func and argument @p arg for slot @p i.
+ *
+ * @param i    Xtensa interrupt number (`0..15`).
+ * @param func Handler callback invoked by `_xt_isr_handler()`.
+ * @param arg  Opaque argument passed to @p func.
+ */
 void _xt_isr_attach(uint8_t i, _xt_isr func, void* arg)
 {
     s_isr[i].handler = func;
     s_isr[i].arg = arg;
 }
 
+/**
+ * @brief Dispatch all pending masked-and-active Level-1 interrupts in IRAM.
+ *
+ * Loops while `soc_get_int_mask()` reports pending enabled interrupts, clears
+ * each interrupt bit before invoking its registered handler, tracks ISR nesting
+ * via `s_xt_isr_status`, and calls `vTaskSwitchContext()` at exit if
+ * `s_switch_ctx_flag` was raised.
+ */
 void IRAM_ATTR _xt_isr_handler(void)
 {
     do {
@@ -419,11 +564,17 @@ void IRAM_ATTR _xt_isr_handler(void)
     }
 }
 
+/**
+ * @brief Return non-zero when executing inside a Level-1 ISR (`_xt_isr_handler`).
+ */
 int xPortInIsrContext(void)
 {
     return s_xt_isr_status != 0;
 }
 
+/**
+ * @brief Default weak stack-overflow hook that prints the task name and aborts.
+ */
 void __attribute__((weak, noreturn)) vApplicationStackOverflowHook(xTaskHandle xTask, const char *pcTaskName)
 {
 #ifndef CONFIG_ESP_PANIC_SILENT_REBOOT
@@ -441,6 +592,9 @@ void __attribute__((weak, noreturn)) vApplicationStackOverflowHook(xTaskHandle x
     abort();
 }
 
+/**
+ * @brief Legacy FreeRTOS compatibility shim delegating to `xTaskCreate()`.
+ */
 signed portBASE_TYPE xTaskGenericCreate(TaskFunction_t pxTaskCode,
                                         const signed char * const pcName,
                                         unsigned short usStackDepth,
@@ -456,6 +610,9 @@ signed portBASE_TYPE xTaskGenericCreate(TaskFunction_t pxTaskCode,
                        pvParameters, uxPriority, pxCreatedTask);
 }
 
+/**
+ * @brief Legacy FreeRTOS compatibility shim delegating to `xQueueReceive()`.
+ */
 BaseType_t xQueueGenericReceive(QueueHandle_t xQueue, void * const pvBuffer,
                                 TickType_t xTicksToWait, const BaseType_t xJustPeeking)
 {
@@ -463,6 +620,9 @@ BaseType_t xQueueGenericReceive(QueueHandle_t xQueue, void * const pvBuffer,
     return xQueueReceive(xQueue, pvBuffer, xTicksToWait);
 }
 
+/**
+ * @brief Internal SDK idle hook feeding the task watchdog and entering light sleep.
+ */
 void esp_internal_idle_hook(void)
 {
     esp_task_wdt_reset();
@@ -472,6 +632,9 @@ void esp_internal_idle_hook(void)
 
 #ifndef DISABLE_FREERTOS
 #if configUSE_IDLE_HOOK == 1
+/**
+ * @brief Weak user idle hook invoked from the FreeRTOS idle task when enabled.
+ */
 void __attribute__((weak)) vApplicationIdleHook(void)
 {
 
@@ -479,6 +642,9 @@ void __attribute__((weak)) vApplicationIdleHook(void)
 #endif
 
 #if configUSE_TICK_HOOK == 1
+/**
+ * @brief Weak user tick hook invoked on each RTOS tick when enabled.
+ */
 void __attribute__((weak)) vApplicationTickHook(void)
 {
 
@@ -486,6 +652,9 @@ void __attribute__((weak)) vApplicationTickHook(void)
 #endif
 #endif
 
+/**
+ * @brief Return the configured FreeRTOS tick frequency in Hz (`configTICK_RATE_HZ`).
+ */
 uint32_t xPortGetTickRateHz(void)
 {
     return (uint32_t)configTICK_RATE_HZ;

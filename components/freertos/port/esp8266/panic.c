@@ -13,8 +13,37 @@
 // limitations under the License.
 // Modified 2026 Adam5Wu (ESP8266_RTOS_SDK GCC 16 / OSS port)
 
+/**
+ * @file panic.c
+ * @brief Fatal exception, debug/watchpoint, NMI-WDT, and ESP_ERROR_CHECK panic handler.
+ *
+ * Key invariants & hardware behaviors:
+ *   1. `s_in_panic` re-entrancy depth guard:
+ *      - Depth 1 (normal panic): dumps fault reason, 19/20-word XtExcFrame
+ *        register snapshot, and Call0 backtrace (via `xt_retaddr_callee()`),
+ *        then enters gdbstub or triggers hardware WDT reset.
+ *      - Depth 2 (nested panic during dump/backtrace): prints a compact 1-line
+ *        fault summary (`Nested panic ...`) or enters gdbstub cleanly without
+ *        re-walking potentially corrupt stacks.
+ *      - Depth >= 3 (recursive double-nested fault): immediately resets or
+ *        halts without touching UART/stack formatting.
+ *   2. Watchpoint disarm (`dbreakc0 = 0; dsync`):
+ *      `panic_disarm_watchpoint_and_get_debugcause()` clears `DBREAKC_0` and
+ *      synchronizes (`dsync`) before reading `DEBUGCAUSE` and inspecting any
+ *      task/panic stack, preventing the panic handler itself from re-triggering
+ *      an active end-of-stack watchpoint.
+ *   3. `exccause == 1` overload (`Syscall` vs `_DebugExceptionVector`):
+ *      On LX106, `EXCCAUSE = 1` normally means `Syscall`. `_DebugExceptionVector`
+ *      explicitly tags `EXCCAUSE = 1` before jumping to `_lx106_panic`, so
+ *      `panic_frame()` inspects `DEBUGCAUSE` (`DBREAK_MASK` for FreeRTOS
+ *      stack-canary watchpoint vs `BREAK`/`BREAK.N` for `DebugException`)
+ *      to report the true fault cause accurately.
+ */
+
+#include <stdarg.h>
 #include "stdlib.h"
 #include <string.h>
+#include <xtensa/config/core.h>
 #include "esp_attr.h"
 #include "esp_libc.h"
 #include "esp_system.h"
@@ -53,8 +82,17 @@
 
 #define PANIC_BACKTRACE_MAX_DEPTH 32
 
+/** @brief Re-entrancy depth counter (1 = primary, 2 = nested summary, >= 3 = immediate reset). */
 static volatile uint8_t s_in_panic = 0;
 
+/**
+ * @brief Disarm hardware data watchpoint 0 (`dbreakc0 = 0; dsync`) and read `DEBUGCAUSE`.
+ *
+ * Must run on panic entry before accessing task stacks or printing frames so an
+ * active end-of-stack watchpoint cannot fire recursively inside `panicHandler()`.
+ *
+ * @return Latched `DEBUGCAUSE` special-register value.
+ */
 static inline uint32_t panic_disarm_watchpoint_and_get_debugcause(void)
 {
     uint32_t debugcause;
@@ -70,6 +108,11 @@ static inline uint32_t panic_disarm_watchpoint_and_get_debugcause(void)
 }
 
 #ifdef ESP_PANIC_PRINT
+/**
+ * @brief Synchronous, allocation-free panic printf routed directly to `ets_putc()`.
+ *
+ * @param fmt printf format string.
+ */
 void esp_panic_printf(const char *fmt, ...)
 {
     va_list ap;
@@ -79,6 +122,20 @@ void esp_panic_printf(const char *fmt, ...)
 }
 
 
+/**
+ * @brief Print fault banner, register dump, and Call0 backtrace for @p frame.
+ *
+ * Disambiguates `exccause == 1` (`Syscall` vs `_DebugExceptionVector` via
+ * `DEBUGCAUSE`), prints 19 words for WDT frames or 20 words (incl. `EXCCAUSE`)
+ * for exception frames, skips backtrace on nested NMI WDT unless
+ * `CONFIG_ESP_PANIC_NESTED_NMI_BACKTRACE` is enabled, and walks up to
+ * `PANIC_BACKTRACE_MAX_DEPTH` Call0 frames within DRAM bounds.
+ *
+ * @param frame      Validated `XtExcFrame` pointer in DRAM.
+ * @param wdt        Non-zero when invoked from NMI/task watchdog timeout.
+ * @param nmi_cnt    Captured `_chip_nmi_cnt` nesting depth prior to reset.
+ * @param debugcause Captured `DEBUGCAUSE` register from panic entry.
+ */
 static inline void panic_frame(XtExcFrame *frame, int wdt, int nmi_cnt, uint32_t debugcause)
 {
     static const char *sdesc[] = {
@@ -188,6 +245,9 @@ static inline void panic_frame(XtExcFrame *frame, int wdt, int nmi_cnt, uint32_t
 #endif /* ESP_PANIC_PRINT */
 
 #ifdef ESP_PANIC_REBOOT
+/**
+ * @brief Trigger an immediate hardware watchdog reset via WDT registers.
+ */
 static void hardware_restart(void)
 {
     CLEAR_WDT_REG_MASK(WDT_CTL_ADDRESS, BIT0);
@@ -207,6 +267,9 @@ static void hardware_restart(void)
                       0);
 }
 
+/**
+ * @brief Flush UART0/UART1 TX FIFOs, record `ESP_RST_PANIC`, and reset via WDT.
+ */
 static void esp_panic_reset(void)
 {
     uart_tx_wait_idle(0);
@@ -220,6 +283,16 @@ static void esp_panic_reset(void)
 }
 #endif
 
+/**
+ * @brief Top-level C panic dispatcher invoked by `_lx106_panic` or WDT timeout.
+ *
+ * Disarms watchpoint 0, snapshots and clears `_chip_nmi_cnt`, masks Level-1..3
+ * interrupts and `INT_ENA_WDEV`, and dispatches according to `s_in_panic` depth
+ * (primary dump/gdbstub/reboot vs nested fallback vs immediate reset).
+ *
+ * @param frame Pointer to saved `XtExcFrame` (or 19-word WDT frame when @p wdt != 0).
+ * @param wdt   Non-zero when triggered by task/NMI watchdog rather than CPU exception.
+ */
 void panicHandler(void *frame, int wdt)
 {
     uint32_t debugcause = panic_disarm_watchpoint_and_get_debugcause();
@@ -344,6 +417,16 @@ void panicHandler(void *frame, int wdt)
     }
 }
 
+/**
+ * @brief Print diagnostic details for a failed `ESP_ERROR_CHECK*` assertion.
+ *
+ * @param msg        Macro label (`"ESP_ERROR_CHECK"` or `"ESP_ERROR_CHECK_WITHOUT_ABORT"`).
+ * @param rc         Failing `esp_err_t` status code.
+ * @param file       Source file path (`__FILE__`).
+ * @param line       Source line number (`__LINE__`).
+ * @param function   Calling function name (`__func__`).
+ * @param expression Stringified failing expression.
+ */
 static void esp_error_check_failed_print(const char *msg, esp_err_t rc, const char *file, int line, const char *function, const char *expression)
 {
     PANIC("%s failed: esp_err_t 0x%x", msg, rc);
@@ -358,11 +441,17 @@ static void esp_error_check_failed_print(const char *msg, esp_err_t rc, const ch
     //}
 }
 
+/**
+ * @brief Non-aborting failure hook invoked by `ESP_ERROR_CHECK_WITHOUT_ABORT()`.
+ */
 void _esp_error_check_failed_without_abort(esp_err_t rc, const char *file, int line, const char *function, const char *expression)
 {
     esp_error_check_failed_print("ESP_ERROR_CHECK_WITHOUT_ABORT", rc, file, line, function, expression);
 }
 
+/**
+ * @brief Aborting failure hook invoked by `ESP_ERROR_CHECK()`.
+ */
 void _esp_error_check_failed(esp_err_t rc, const char *file, int line, const char *function, const char *expression)
 {
     esp_error_check_failed_print("ESP_ERROR_CHECK", rc, file, line, function, expression);

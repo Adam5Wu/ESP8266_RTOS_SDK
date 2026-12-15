@@ -55,22 +55,10 @@ static int s_nmi_wd_state;
 
 static void nmi_panic_wd(void)
 {
-    extern uint32_t _chip_nmi_cnt;
-    extern uint8_t _chip_nmi_stk[];
+    extern XtExcFrame *xt_nmi_panic_frame(void);
     extern void panicHandler(void *frame, int wdt);
-    uint32_t *p;
 
-    if (_chip_nmi_cnt == 1) {
-        p = (uint32_t *)&_chip_nmi_stk[512];
-    } else {
-#ifdef CONFIG_ESP_PANIC_NESTED_NMI_BACKTRACE
-        p = (uint32_t *)&_chip_nmi_stk[512 + 124 + 512];
-#else
-        p = (uint32_t *)&_chip_nmi_stk[512 + 124 + 256];
-#endif
-    }
-
-    panicHandler(p - 1, 1);
+    panicHandler(xt_nmi_panic_frame(), 1);
 }
 
 static void IRAM_ATTR nmi_set_wd_time(uint32_t us)
