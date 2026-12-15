@@ -344,7 +344,7 @@ typedef struct tskTaskControlBlock
 /* The old tskTCB name is maintained above then typedefed to the new TCB_t name
 below to enable the use of older kernel aware debuggers. */
 typedef tskTCB TCB_t;
-_Static_assert( offsetof( TCB_t, pxStack ) == 48, "os_cpu_a.S assumes pxStack at TCB offset 48" );
+_Static_assert( offsetof( TCB_t, pxStack ) == 48, "lx106_vectors.S / lx106_port.S assume pxStack at TCB offset 48" );
 
 /*lint -save -e956 A manual analysis and inspection has been used to determine
 which static variables must be declared volatile. */

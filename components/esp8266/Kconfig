@@ -175,11 +175,11 @@ config ESP_PANIC_NESTED_NMI_BACKTRACE
     default n
     depends on ESP8266_NMI_WDT
     help
-        By default, the nested-NMI save slot (PRI_N_STACK_SIZE2) is 256 bytes,
+        By default, the nested-NMI save slot (NMI_L2_STK_BYTES) is 256 bytes,
         which is too small to run the Call0 backtrace unwinder if the NMI WDT
         fires during a nested NMI (_chip_nmi_cnt > 1); in that rare case the
         panic handler still prints the WDT notice and register dump and skips
-        unwinding. Enable this option to widen PRI_N_STACK_SIZE2 to 512 bytes
+        unwinding. Enable this option to widen NMI_L2_STK_BYTES to 512 bytes
         (+256 B static DRAM BSS) so nested-NMI WDT panics also unwind fully.
 
 config RESET_REASON
