@@ -1,0 +1,21 @@
+ESP8266_RTOS_SDK (Open-Source Fork)
+Copyright 2015-2025 Espressif Systems (Shanghai) PTE LTD
+Copyright 2026 Adam5Wu (ESP8266_RTOS_SDK OSS contributors)
+
+This product includes software originally developed by Espressif Systems
+(https://github.com/espressif/ESP8266_RTOS_SDK) under the Apache License,
+Version 2.0, and extended in the Adam5Wu/ESP8266_RTOS_SDK fork with GCC 16
+support and open-source replacements for prebuilt SoC, HAL, PHY, LMAC, and
+IEEE 802.11 subsystems.
+
+In accordance with Apache License, Version 2.0 Section 4(b), all modified
+upstream Apache-2.0 source files relative to the upstream `origin/master`
+cutoff (`d412ac60`, dated 2025-04-18) carry prominent modification notices
+(`Modified 2026 Adam5Wu (ESP8266_RTOS_SDK GCC 16 / OSS port)`), and all
+source-level edits are additionally tracked in Git history across the
+`deploy/live`, `deploy/live-gcc16`, and `deploy/live-gcc16-oss` branches.
+
+See `LICENSE` for the full Apache License, Version 2.0 text, and
+`THIRD_PARTY_LICENSES.md` for third-party, dual-licensed, GCC runtime,
+copyleft, vendor-restricted, and prebuilt component attributions and license
+disclosures.

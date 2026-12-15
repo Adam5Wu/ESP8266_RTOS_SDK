@@ -11,6 +11,7 @@
 // WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 // See the License for the specific language governing permissions and
 // limitations under the License.
+// Modified 2026 Adam5Wu (ESP8266_RTOS_SDK GCC 16 / OSS port)
 #ifndef _ESP_PLATFORM_SYS_UIO_H_
 #define _ESP_PLATFORM_SYS_UIO_H_
 

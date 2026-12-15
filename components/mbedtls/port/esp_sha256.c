@@ -19,6 +19,7 @@
  *  limitations under the License.
  *
  */
+// Modified 2026 Adam5Wu (ESP8266_RTOS_SDK GCC 16 / OSS port)
 
 #include <string.h>
 #include "mbedtls/sha256.h"
