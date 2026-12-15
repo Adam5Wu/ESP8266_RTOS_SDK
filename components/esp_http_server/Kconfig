@@ -13,6 +13,14 @@ menu "HTTP Server"
         help
             This sets the maximum supported size of HTTP request URI to be processed by the server
 
+    config HTTPD_TCP_NODELAY
+        bool "Disable Nagle's algorithm (TCP_NODELAY) on accepted HTTP sockets"
+        default y
+        help
+            Enable TCP_NODELAY on every accepted HTTP client socket to eliminate
+            Nagle/Delayed-ACK stalls between response headers and body writes on
+            persistent keep-alive connections.
+
     config HTTPD_ERR_RESP_NO_DELAY
         bool "Use TCP_NODELAY socket option when sending HTTP error responses"
         default y
