@@ -3,6 +3,7 @@
  *
  * SPDX-License-Identifier: Apache-2.0
  */
+// Modified 2026 Adam5Wu (ESP8266_RTOS_SDK GCC 16 / OSS port)
 
 #include <string.h>
 #include <sys/socket.h>
@@ -89,6 +90,13 @@ static esp_err_t httpd_accept_conn(struct httpd_data *hd, int listen_fd)
         ESP_LOGE(TAG, LOG_FMT("error in setsockopt SO_SNDTIMEO (%d)"), errno);
         goto exit;
     }
+
+#ifdef CONFIG_HTTPD_TCP_NODELAY
+    int nodelay = 1;
+    if (setsockopt(new_fd, IPPROTO_TCP, TCP_NODELAY, &nodelay, sizeof(nodelay)) < 0) {
+        ESP_LOGW(TAG, LOG_FMT("error in setsockopt TCP_NODELAY (%d)"), errno);
+    }
+#endif
 
     if (hd->config.keep_alive_enable) {
         int keep_alive_enable = 1;

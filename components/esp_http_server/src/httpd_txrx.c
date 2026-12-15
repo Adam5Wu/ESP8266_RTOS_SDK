@@ -65,6 +65,8 @@ int httpd_send(httpd_req_t *r, const char *buf, size_t buf_len)
     return ret;
 }
 
+static int httpd_sock_err(const char *ctx, int sockfd);
+
 static esp_err_t httpd_send_all(httpd_req_t *r, const char *buf, size_t buf_len)
 {
     struct httpd_req_aux *ra = r->aux;
@@ -79,6 +81,84 @@ static esp_err_t httpd_send_all(httpd_req_t *r, const char *buf, size_t buf_len)
         ESP_LOGD(TAG, LOG_FMT("sent = %d"), ret);
         buf     += ret;
         buf_len -= ret;
+    }
+    return ESP_OK;
+}
+
+static esp_err_t httpd_send_iov_all(httpd_req_t *r, struct iovec *iov, int iovcnt)
+{
+    struct httpd_req_aux *ra = r->aux;
+
+    while (iovcnt > 0) {
+        while (iovcnt > 0 && iov->iov_len == 0) {
+            iov++;
+            iovcnt--;
+        }
+        if (iovcnt == 0) {
+            break;
+        }
+        struct msghdr msg = {0};
+        msg.msg_iov = iov;
+        msg.msg_iovlen = iovcnt;
+        ssize_t ret = sendmsg(ra->sd->fd, &msg, 0);
+        if (ret <= 0) {
+            if (ret < 0) {
+                (void)httpd_sock_err("sendmsg", ra->sd->fd);
+            }
+            return ESP_FAIL;
+        }
+        ESP_LOGD(TAG, LOG_FMT("sent iov = %d"), (int)ret);
+        size_t sent = (size_t)ret;
+        while (iovcnt > 0 && sent >= iov->iov_len) {
+            sent -= iov->iov_len;
+            iov++;
+            iovcnt--;
+        }
+        if (iovcnt > 0 && sent > 0) {
+            iov->iov_base = (char *)iov->iov_base + sent;
+            iov->iov_len -= sent;
+        }
+    }
+    return ESP_OK;
+}
+
+static esp_err_t httpd_scratch_flush(httpd_req_t *r, size_t *pos)
+{
+    if (*pos > 0) {
+        struct httpd_req_aux *ra = r->aux;
+        if (httpd_send_all(r, ra->scratch, *pos) != ESP_OK) {
+            return ESP_ERR_HTTPD_RESP_SEND;
+        }
+        *pos = 0;
+    }
+    return ESP_OK;
+}
+
+static esp_err_t httpd_scratch_append(httpd_req_t *r, size_t *pos, const char *data, size_t len)
+{
+    if (len == 0) {
+        return ESP_OK;
+    }
+    struct httpd_req_aux *ra = r->aux;
+    if (*pos > 0 && len > sizeof(ra->scratch) - *pos) {
+        size_t fill = sizeof(ra->scratch) - *pos;
+        memcpy(ra->scratch + *pos, data, fill);
+        *pos += fill;
+        data += fill;
+        len -= fill;
+        if (httpd_scratch_flush(r, pos) != ESP_OK) {
+            return ESP_ERR_HTTPD_RESP_SEND;
+        }
+    }
+    if (len >= sizeof(ra->scratch)) {
+        if (httpd_send_all(r, data, len) != ESP_OK) {
+            return ESP_ERR_HTTPD_RESP_SEND;
+        }
+        return ESP_OK;
+    }
+    if (len > 0) {
+        memcpy(ra->scratch + *pos, data, len);
+        *pos += len;
     }
     return ESP_OK;
 }
@@ -249,53 +329,68 @@ esp_err_t httpd_resp_send(httpd_req_t *r, const char *buf, ssize_t buf_len)
     ra->req_hdrs_count = 0;
 
     /* Size of essential headers is limited by scratch buffer size */
-    if (snprintf(ra->scratch, sizeof(ra->scratch), httpd_hdr_str,
-                 ra->status, ra->content_type, buf_len) >= sizeof(ra->scratch)) {
+    int hdr_len = snprintf(ra->scratch, sizeof(ra->scratch), httpd_hdr_str,
+                           ra->status, ra->content_type, buf_len);
+    if (hdr_len < 0 || (size_t)hdr_len >= sizeof(ra->scratch)) {
         return ESP_ERR_HTTPD_RESP_HDR;
     }
+    size_t pos = (size_t)hdr_len;
 
     // Check length and type status needed for no-content response of:
     // 204 (No content), 304 (Not Modified)
     if (buf_len == 0 &&
         (strncmp(ra->status, "204 ", 4) == 0 || strncmp(ra->status, "304 ", 4) == 0)) {
-        strstr(ra->scratch, "\r\n")[2] = '\0';
+        char *crlf = strstr(ra->scratch, "\r\n");
+        if (crlf) {
+            crlf[2] = '\0';
+            pos = strlen(ra->scratch);
+        }
     }
 
-    /* Sending essential headers */
-    if (httpd_send_all(r, ra->scratch, strlen(ra->scratch)) != ESP_OK) {
-        return ESP_ERR_HTTPD_RESP_SEND;
-    }
-
-    /* Sending additional headers based on set_header */
+    /* Coalesce additional headers based on set_header */
     for (unsigned i = 0; i < ra->resp_hdrs_count; i++) {
-        /* Send header field */
-        if (httpd_send_all(r, ra->resp_hdrs[i].field, strlen(ra->resp_hdrs[i].field)) != ESP_OK) {
-            return ESP_ERR_HTTPD_RESP_SEND;
-        }
-        /* Send ': ' */
-        if (httpd_send_all(r, colon_separator, strlen(colon_separator)) != ESP_OK) {
-            return ESP_ERR_HTTPD_RESP_SEND;
-        }
-        /* Send header value */
-        if (httpd_send_all(r, ra->resp_hdrs[i].value, strlen(ra->resp_hdrs[i].value)) != ESP_OK) {
-            return ESP_ERR_HTTPD_RESP_SEND;
-        }
-        /* Send CR + LF */
-        if (httpd_send_all(r, cr_lf_seperator, strlen(cr_lf_seperator)) != ESP_OK) {
+        if (httpd_scratch_append(r, &pos, ra->resp_hdrs[i].field, strlen(ra->resp_hdrs[i].field)) != ESP_OK ||
+            httpd_scratch_append(r, &pos, colon_separator, 2) != ESP_OK ||
+            httpd_scratch_append(r, &pos, ra->resp_hdrs[i].value, strlen(ra->resp_hdrs[i].value)) != ESP_OK ||
+            httpd_scratch_append(r, &pos, cr_lf_seperator, 2) != ESP_OK) {
             return ESP_ERR_HTTPD_RESP_SEND;
         }
     }
 
     /* End header section */
-    if (httpd_send_all(r, cr_lf_seperator, strlen(cr_lf_seperator)) != ESP_OK) {
+    if (httpd_scratch_append(r, &pos, cr_lf_seperator, 2) != ESP_OK) {
         return ESP_ERR_HTTPD_RESP_SEND;
     }
-    esp_http_server_dispatch_event(HTTP_SERVER_EVENT_HEADERS_SENT, &(ra->sd->fd), sizeof(int));
 
-    /* Sending content */
-    if (buf && buf_len) {
-        if (httpd_send_all(r, buf, buf_len) != ESP_OK) {
+    /* Coalesce small body with headers when it fits in remaining scratch space */
+    if (buf && buf_len > 0 && (size_t)buf_len <= sizeof(ra->scratch) - pos) {
+        memcpy(ra->scratch + pos, buf, (size_t)buf_len);
+        pos += (size_t)buf_len;
+        if (httpd_scratch_flush(r, &pos) != ESP_OK) {
             return ESP_ERR_HTTPD_RESP_SEND;
+        }
+        esp_http_server_dispatch_event(HTTP_SERVER_EVENT_HEADERS_SENT, &(ra->sd->fd), sizeof(int));
+    } else if (buf && buf_len > 0 && pos > 0 && ra->sd->send_fn == httpd_default_send) {
+        struct iovec iov[2] = {
+            { .iov_base = ra->scratch, .iov_len = pos },
+            { .iov_base = (void *)buf, .iov_len = (size_t)buf_len },
+        };
+        if (httpd_send_iov_all(r, iov, 2) != ESP_OK) {
+            return ESP_ERR_HTTPD_RESP_SEND;
+        }
+        pos = 0;
+        esp_http_server_dispatch_event(HTTP_SERVER_EVENT_HEADERS_SENT, &(ra->sd->fd), sizeof(int));
+    } else {
+        if (httpd_scratch_flush(r, &pos) != ESP_OK) {
+            return ESP_ERR_HTTPD_RESP_SEND;
+        }
+        esp_http_server_dispatch_event(HTTP_SERVER_EVENT_HEADERS_SENT, &(ra->sd->fd), sizeof(int));
+
+        /* Sending content */
+        if (buf && buf_len > 0) {
+            if (httpd_send_all(r, buf, (size_t)buf_len) != ESP_OK) {
+                return ESP_ERR_HTTPD_RESP_SEND;
+            }
         }
     }
     esp_http_server_event_data evt_data = {
@@ -328,61 +423,82 @@ esp_err_t httpd_resp_send_chunk(httpd_req_t *r, const char *buf, ssize_t buf_len
     /* Request headers are no longer available */
     ra->req_hdrs_count = 0;
 
+    size_t pos = 0;
+
     if (!ra->first_chunk_sent) {
         /* Size of essential headers is limited by scratch buffer size */
-        if (snprintf(ra->scratch, sizeof(ra->scratch), httpd_chunked_hdr_str,
-                     ra->status, ra->content_type) >= sizeof(ra->scratch)) {
+        int hdr_len = snprintf(ra->scratch, sizeof(ra->scratch), httpd_chunked_hdr_str,
+                               ra->status, ra->content_type);
+        if (hdr_len < 0 || (size_t)hdr_len >= sizeof(ra->scratch)) {
             return ESP_ERR_HTTPD_RESP_HDR;
         }
+        pos = (size_t)hdr_len;
 
-        /* Sending essential headers */
-        if (httpd_send_all(r, ra->scratch, strlen(ra->scratch)) != ESP_OK) {
-            return ESP_ERR_HTTPD_RESP_SEND;
-        }
-
-        /* Sending additional headers based on set_header */
+        /* Coalesce additional headers based on set_header */
         for (unsigned i = 0; i < ra->resp_hdrs_count; i++) {
-            /* Send header field */
-            if (httpd_send_all(r, ra->resp_hdrs[i].field, strlen(ra->resp_hdrs[i].field)) != ESP_OK) {
-                return ESP_ERR_HTTPD_RESP_SEND;
-            }
-            /* Send ': ' */
-            if (httpd_send_all(r, colon_separator, strlen(colon_separator)) != ESP_OK) {
-                return ESP_ERR_HTTPD_RESP_SEND;
-            }
-            /* Send header value */
-            if (httpd_send_all(r, ra->resp_hdrs[i].value, strlen(ra->resp_hdrs[i].value)) != ESP_OK) {
-                return ESP_ERR_HTTPD_RESP_SEND;
-            }
-            /* Send CR + LF */
-            if (httpd_send_all(r, cr_lf_seperator, strlen(cr_lf_seperator)) != ESP_OK) {
+            if (httpd_scratch_append(r, &pos, ra->resp_hdrs[i].field, strlen(ra->resp_hdrs[i].field)) != ESP_OK ||
+                httpd_scratch_append(r, &pos, colon_separator, 2) != ESP_OK ||
+                httpd_scratch_append(r, &pos, ra->resp_hdrs[i].value, strlen(ra->resp_hdrs[i].value)) != ESP_OK ||
+                httpd_scratch_append(r, &pos, cr_lf_seperator, 2) != ESP_OK) {
                 return ESP_ERR_HTTPD_RESP_SEND;
             }
         }
 
         /* End header section */
-        if (httpd_send_all(r, cr_lf_seperator, strlen(cr_lf_seperator)) != ESP_OK) {
+        if (httpd_scratch_append(r, &pos, cr_lf_seperator, 2) != ESP_OK) {
             return ESP_ERR_HTTPD_RESP_SEND;
         }
         ra->first_chunk_sent = true;
     }
 
-    /* Sending chunked content */
+    /* Coalesce chunk length, payload, and trailing CRLF */
     char len_str[10];
-    snprintf(len_str, sizeof(len_str), "%lx\r\n", (long)buf_len);
-    if (httpd_send_all(r, len_str, strlen(len_str)) != ESP_OK) {
+    int len_str_len = snprintf(len_str, sizeof(len_str), "%lx\r\n", (long)buf_len);
+    if (len_str_len < 0 || (size_t)len_str_len >= sizeof(len_str) ||
+        httpd_scratch_append(r, &pos, len_str, (size_t)len_str_len) != ESP_OK) {
         return ESP_ERR_HTTPD_RESP_SEND;
     }
 
-    if (buf) {
-        if (httpd_send_all(r, buf, (size_t) buf_len) != ESP_OK) {
+    if (buf && buf_len > 0) {
+        if ((size_t)buf_len + 2 <= sizeof(ra->scratch) - pos) {
+            memcpy(ra->scratch + pos, buf, (size_t)buf_len);
+            pos += (size_t)buf_len;
+            memcpy(ra->scratch + pos, cr_lf_seperator, 2);
+            pos += 2;
+            if (httpd_scratch_flush(r, &pos) != ESP_OK) {
+                return ESP_ERR_HTTPD_RESP_SEND;
+            }
+        } else if (ra->sd->send_fn == httpd_default_send) {
+            struct iovec iov[3];
+            int iovcnt = 0;
+            if (pos > 0) {
+                iov[iovcnt].iov_base = ra->scratch;
+                iov[iovcnt].iov_len  = pos;
+                iovcnt++;
+            }
+            iov[iovcnt].iov_base = (void *)buf;
+            iov[iovcnt].iov_len  = (size_t)buf_len;
+            iovcnt++;
+            iov[iovcnt].iov_base = (void *)cr_lf_seperator;
+            iov[iovcnt].iov_len  = 2;
+            iovcnt++;
+            if (httpd_send_iov_all(r, iov, iovcnt) != ESP_OK) {
+                return ESP_ERR_HTTPD_RESP_SEND;
+            }
+            pos = 0;
+        } else {
+            if (httpd_scratch_append(r, &pos, buf, (size_t)buf_len) != ESP_OK ||
+                httpd_scratch_append(r, &pos, cr_lf_seperator, 2) != ESP_OK ||
+                httpd_scratch_flush(r, &pos) != ESP_OK) {
+                return ESP_ERR_HTTPD_RESP_SEND;
+            }
+        }
+    } else {
+        /* Indicate end of chunk and flush */
+        if (httpd_scratch_append(r, &pos, cr_lf_seperator, 2) != ESP_OK ||
+            httpd_scratch_flush(r, &pos) != ESP_OK) {
             return ESP_ERR_HTTPD_RESP_SEND;
         }
-    }
-
-    /* Indicate end of chunk */
-    if (httpd_send_all(r, "\r\n", strlen("\r\n")) != ESP_OK) {
-        return ESP_ERR_HTTPD_RESP_SEND;
     }
     esp_http_server_event_data evt_data = {
         .fd = ra->sd->fd,
@@ -462,7 +578,7 @@ esp_err_t httpd_resp_send_err(httpd_req_t *req, httpd_err_code_t error, const ch
     httpd_resp_set_status(req, status);
     httpd_resp_set_type(req, HTTPD_TYPE_TEXT);
 
-#ifdef CONFIG_HTTPD_ERR_RESP_NO_DELAY
+#if defined(CONFIG_HTTPD_ERR_RESP_NO_DELAY) && !defined(CONFIG_HTTPD_TCP_NODELAY)
     /* Use TCP_NODELAY option to force socket to send data in buffer
      * This ensures that the error message is sent before the socket
      * is closed */
@@ -478,7 +594,7 @@ esp_err_t httpd_resp_send_err(httpd_req_t *req, httpd_err_code_t error, const ch
     /* Send HTTP error message */
     ret = httpd_resp_send(req, msg, HTTPD_RESP_USE_STRLEN);
 
-#ifdef CONFIG_HTTPD_ERR_RESP_NO_DELAY
+#if defined(CONFIG_HTTPD_ERR_RESP_NO_DELAY) && !defined(CONFIG_HTTPD_TCP_NODELAY)
     /* If TCP_NODELAY was set successfully above, time to disable it */
     if (nodelay == 1) {
         nodelay = 0;
@@ -503,7 +619,7 @@ esp_err_t httpd_resp_send_custom_err(httpd_req_t *req, const char *status, const
     httpd_resp_set_status(req, status);
     httpd_resp_set_type(req, HTTPD_TYPE_TEXT);
 
-#ifdef CONFIG_HTTPD_ERR_RESP_NO_DELAY
+#if defined(CONFIG_HTTPD_ERR_RESP_NO_DELAY) && !defined(CONFIG_HTTPD_TCP_NODELAY)
     /* Use TCP_NODELAY option to force socket to send data in buffer
      * This ensures that the error message is sent before the socket
      * is closed */
@@ -519,7 +635,7 @@ esp_err_t httpd_resp_send_custom_err(httpd_req_t *req, const char *status, const
     /* Send HTTP error message */
     esp_err_t ret = httpd_resp_send(req, msg, HTTPD_RESP_USE_STRLEN);
 
-#ifdef CONFIG_HTTPD_ERR_RESP_NO_DELAY
+#if defined(CONFIG_HTTPD_ERR_RESP_NO_DELAY) && !defined(CONFIG_HTTPD_TCP_NODELAY)
     /* If TCP_NODELAY was set successfully above, time to disable it */
     if (nodelay == 1) {
         nodelay = 0;
