@@ -1,8 +1,19 @@
 menu "Modbus configuration"
 
+    config FMB_ENABLE_LGPL_FREEMODBUS
+        bool "Enable FreeModbus stack (includes LGPL-2.1-or-later files)"
+        default n
+        help
+                Compile components/freemodbus/ into libfreemodbus.a.
+                NOTE: 8 files in components/freemodbus/ are licensed under
+                LGPL-2.1-or-later; enabling and statically linking them triggers
+                LGPL-2.1 Section 6 obligations. Disabled by default so default
+                builds compile and link zero LGPL object files.
+
     config FMB_COMM_MODE_TCP_EN
         bool "Enable Modbus stack support for TCP communication mode"
         default y
+        depends on FMB_ENABLE_LGPL_FREEMODBUS
         help
                 Enable Modbus TCP option for stack.
 
@@ -10,7 +21,7 @@ menu "Modbus configuration"
         int "Modbus TCP port number"
         range 0 65535
         default 502
-        depends on FMB_COMM_MODE_TCP_EN
+        depends on FMB_ENABLE_LGPL_FREEMODBUS && FMB_COMM_MODE_TCP_EN
         help
                 Modbus default port number used by Modbus TCP stack
 
@@ -18,7 +29,7 @@ menu "Modbus configuration"
         int "Maximum allowed connections for TCP stack"
         range 1 6
         default 5
-        depends on FMB_COMM_MODE_TCP_EN
+        depends on FMB_ENABLE_LGPL_FREEMODBUS && FMB_COMM_MODE_TCP_EN
         help
                 Maximum allowed connections number for Modbus TCP stack.
                 This is used by Modbus master and slave port layer to establish connections.
@@ -29,7 +40,7 @@ menu "Modbus configuration"
         int "Modbus TCP connection timeout"
         range 1 3600
         default 20
-        depends on FMB_COMM_MODE_TCP_EN
+        depends on FMB_ENABLE_LGPL_FREEMODBUS && FMB_COMM_MODE_TCP_EN
         help
                 Modbus TCP connection timeout in seconds.
                 Once expired the current connection with the client will be closed
@@ -39,6 +50,7 @@ menu "Modbus configuration"
         int "Slave respond timeout (Milliseconds)"
         default 150
         range 50 3000
+        depends on FMB_ENABLE_LGPL_FREEMODBUS
         help
                 If master sends a frame which is not broadcast, it has to wait sometime for slave response.
                 if slave is not respond in this time, the master will process timeout error.
@@ -47,6 +59,7 @@ menu "Modbus configuration"
         int "Slave conversion delay (Milliseconds)"
         default 200
         range 50 400
+        depends on FMB_ENABLE_LGPL_FREEMODBUS
         help
                 If master sends a broadcast frame, it has to wait conversion time to delay,
                 then master can send next frame.
@@ -55,6 +68,7 @@ menu "Modbus configuration"
         int "Modbus serial task queue length"
         range 0 200
         default 20
+        depends on FMB_ENABLE_LGPL_FREEMODBUS
         help
                 Modbus serial driver queue length. It is used by event queue task.
                 See the serial driver API for more information.
@@ -63,6 +77,7 @@ menu "Modbus configuration"
         int "Modbus port task stack size"
         range 2048 8192
         default 4096
+        depends on FMB_ENABLE_LGPL_FREEMODBUS
         help
                 Modbus port task stack size for rx/tx event processing.
                 It may be adjusted when debugging is enabled (for example).
@@ -71,6 +86,7 @@ menu "Modbus configuration"
         int "Modbus serial task RX/TX buffer size"
         range 0 2048
         default 256
+        depends on FMB_ENABLE_LGPL_FREEMODBUS
         help
                 Modbus serial task RX and TX buffer size for UART driver initialization.
                 This buffer is used for modbus frame transfer. The Modbus protocol maximum
@@ -80,6 +96,7 @@ menu "Modbus configuration"
         int "Modbus port task priority"
         range 3 10
         default 10
+        depends on FMB_ENABLE_LGPL_FREEMODBUS
         help
                 Modbus port data processing task priority.
                 The priority of Modbus controller task is equal to (CONFIG_FMB_PORT_TASK_PRIO - 1).
@@ -87,6 +104,7 @@ menu "Modbus configuration"
     config FMB_CONTROLLER_SLAVE_ID_SUPPORT
         bool "Modbus controller slave ID support"
         default y
+        depends on FMB_ENABLE_LGPL_FREEMODBUS
         help
                 Modbus slave ID support enable.
                 When enabled the Modbus <Report Slave ID> command is supported by stack.
@@ -95,7 +113,7 @@ menu "Modbus configuration"
         hex "Modbus controller slave ID"
         range 0 4294967295
         default 0x00112233
-        depends on FMB_CONTROLLER_SLAVE_ID_SUPPORT
+        depends on FMB_ENABLE_LGPL_FREEMODBUS && FMB_CONTROLLER_SLAVE_ID_SUPPORT
         help
                 Modbus slave ID value to identify modbus device
                 in the network using <Report Slave ID> command.
@@ -106,6 +124,7 @@ menu "Modbus configuration"
         int "Modbus controller notification timeout (ms)"
         range 0 200
         default 20
+        depends on FMB_ENABLE_LGPL_FREEMODBUS
         help
                 Modbus controller notification timeout in milliseconds.
                 This timeout is used to send notification about accessed parameters.
@@ -114,6 +133,7 @@ menu "Modbus configuration"
         int "Modbus controller notification queue size"
         range 0 200
         default 20
+        depends on FMB_ENABLE_LGPL_FREEMODBUS
         help
                 Modbus controller notification queue size.
                 The notification queue is used to get information about accessed parameters.
@@ -122,6 +142,7 @@ menu "Modbus configuration"
         int "Modbus controller stack size"
         range 0 8192
         default 4096
+        depends on FMB_ENABLE_LGPL_FREEMODBUS
         help
                 Modbus controller task stack size. The Stack size may be adjusted when
                 debug mode is used which requires more stack size (for example).
@@ -130,6 +151,7 @@ menu "Modbus configuration"
         int "Modbus stack event queue timeout (ms)"
         range 0 500
         default 20
+        depends on FMB_ENABLE_LGPL_FREEMODBUS
         help
                 Modbus stack event queue timeout in milliseconds. This may help to optimize
                 Modbus stack event processing time.
@@ -138,6 +160,7 @@ menu "Modbus configuration"
         int "Modbus Timer group number"
         range 0 1
         default 0
+        depends on FMB_ENABLE_LGPL_FREEMODBUS
         help
                 Modbus Timer group number that is used for timeout measurement.
 
@@ -145,12 +168,14 @@ menu "Modbus configuration"
         int "Modbus Timer index in the group"
         range 0 1
         default 0
+        depends on FMB_ENABLE_LGPL_FREEMODBUS
         help
                 Modbus Timer Index in the group that is used for timeout measurement.
 
     config FMB_TIMER_ISR_IN_IRAM
         bool "Place timer interrupt handler into IRAM"
         default n
+        depends on FMB_ENABLE_LGPL_FREEMODBUS
         select UART_ISR_IN_IRAM
         help
                 This option places Modbus timer IRQ handler into IRAM.
