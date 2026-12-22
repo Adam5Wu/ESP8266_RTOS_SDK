@@ -1,3 +1,4 @@
+/* Modified 2026 Adam5Wu (ESP8266_RTOS_SDK GCC 16 / OSS port) */
 PROVIDE ( SPI_sector_erase = 0x400040c0 );
 PROVIDE ( SPI_page_program = 0x40004174 );
 PROVIDE ( SPI_read_data = 0x400042ac );

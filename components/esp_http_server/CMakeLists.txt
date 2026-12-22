@@ -1,3 +1,4 @@
+# Modified 2026 Adam5Wu (ESP8266_RTOS_SDK GCC 16 / OSS port)
 set(COMPONENT_ADD_INCLUDEDIRS include)
 set(COMPONENT_PRIV_INCLUDEDIRS src/port/esp8266 src/util)
 set(COMPONENT_SRCS "src/httpd_main.c"

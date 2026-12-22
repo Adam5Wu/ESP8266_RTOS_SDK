@@ -12,6 +12,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+// Modified 2026 Adam5Wu (ESP8266_RTOS_SDK GCC 16 / OSS port)
 /*
  * FreeModbus Libary: ESP32 Port Demo Application
  * Copyright (C) 2013 Armink <armink.ztl@gmail.com>

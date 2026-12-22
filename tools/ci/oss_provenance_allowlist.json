@@ -1,0 +1,626 @@
+{
+  "strict_partial": true,
+  "entries": [
+    {
+      "file": "components/esp8266/net80211/net80211_nvs_rtc.c",
+      "kind": "string",
+      "value": "nvs.net80211",
+      "hex_bytes": "6e76732e6e65743830323131",
+      "reason": "abi identifier",
+      "justification": "Public NVS storage namespace identifier required for Wi-Fi credential persistence compatibility.",
+      "reviewer": "Adam5Wu"
+    },
+    {
+      "file": "components/esp8266/net80211/net80211_nvs_rtc.c",
+      "kind": "string",
+      "value": "ESP_%02X%02X%02X",
+      "hex_bytes": "4553505f253032582530325825303258",
+      "reason": "abi identifier",
+      "justification": "Standard ESP8266 default SoftAP SSID format string derived from factory MAC address bytes.",
+      "reviewer": "Adam5Wu"
+    },
+    {
+      "file": "components/esp8266/net80211/net80211_sta.c",
+      "kind": "section",
+      "value": ".rodata.s_sta_wmm_info_ie",
+      "hex_bytes": "dd070050f202000100",
+      "reason": "protocol standard",
+      "justification": "Standard WFA WMM v1.1 Information Element (OUI 00:50:F2 type 2 subtype 0) required for 802.11e/WMM interop.",
+      "reviewer": "Adam5Wu"
+    },
+    {
+      "file": "components/esp8266/lmac/lmac_nmi.c",
+      "kind": "section",
+      "value": ".data.WDEV_INTEREST_EVENT",
+      "hex_bytes": "0003882c",
+      "reason": "abi identifier",
+      "justification": "SDK ABI global word WDEV_INTEREST_EVENT read by FreeRTOS port vPortETSIntrUnlock() before Wi-Fi initialization.",
+      "reviewer": "Adam5Wu"
+    },
+    {
+      "file": "components/esp8266/phy/phy_cal_tx.c",
+      "kind": "section",
+      "value": ".rodata.s_txbb_gain_tbl",
+      "hex_bytes": "04101214",
+      "reason": "teatime-os",
+      "justification": "ESP8266 TX baseband gain step lookup table (wifi_rf.c gain_tbl) matching hardware TX gain stages.",
+      "reviewer": "Adam5Wu"
+    },
+    {
+      "file": "components/esp8266/phy/phy_i2c_pbus.c",
+      "kind": "section",
+      "value": ".rodata.s_pbus_rd_base",
+      "hex_bytes": "0002040507090b0c",
+      "reason": "teatime-os",
+      "justification": "ESP8266 PBUS read-gain attenuation base table (wifi_rxgain.c) mapping PBUS gain index to 0.25 dB steps.",
+      "reviewer": "Adam5Wu"
+    },
+    {
+      "file": "components/esp8266/phy/phy_rf_chan.c",
+      "kind": "section",
+      "value": ".rodata.s_chan_mhz",
+      "hex_bytes": "6c09710976097b09800985098a098f09940999099e09a309a809",
+      "reason": "protocol standard",
+      "justification": "IEEE 802.11 2.4 GHz channel 1-13 center frequencies in MHz (2412..2472 MHz, 5 MHz spacing).",
+      "reviewer": "Adam5Wu"
+    },
+    {
+      "file": "components/esp8266/phy/phy_rxgain.c",
+      "kind": "section",
+      "value": ".rodata.s_bb_step_tab",
+      "hex_bytes": "00001000140015001700",
+      "reason": "teatime-os",
+      "justification": "Thermometer-encoded RXBB coarse step codes for baseband gain groups 0..4 (teatime-os wifi_rxgain.c).",
+      "reviewer": "Adam5Wu"
+    },
+    {
+      "file": "components/esp8266/phy/phy_rxgain.c",
+      "kind": "section",
+      "value": ".rodata.s_gain_idx_tab",
+      "hex_bytes": "00042024282c3034406064687074787c",
+      "reason": "teatime-os",
+      "justification": "RF front-end LNA/mixer coarse gain stage index table for ESP8266 AGC (teatime-os wifi_rxgain.c).",
+      "reviewer": "Adam5Wu"
+    },
+    {
+      "file": "components/esp8266/phy/phy_rxgain.c",
+      "kind": "section",
+      "value": ".rodata.s_bb_idx_tab",
+      "hex_bytes": "040205050502050503050504050504",
+      "reason": "teatime-os",
+      "justification": "Baseband 1 dB step count per RF gain tier 0..14 (teatime-os wifi_rxgain.c).",
+      "reviewer": "Adam5Wu"
+    },
+    {
+      "file": "components/esp8266/phy/phy_rxgain.c",
+      "kind": "section",
+      "value": ".rodata.s_rxiq_bbrx1",
+      "hex_bytes": "04145474",
+      "reason": "functional hardware map",
+      "justification": "PBUS ch3 w1 RXBB coarse-gain codes for RXIQ loopback calibration levels 1..4.",
+      "reviewer": "Adam5Wu"
+    },
+    {
+      "file": "components/esp8266/phy/phy_sleep.c",
+      "kind": "section",
+      "value": ".rodata.s_btco_masks",
+      "hex_bytes": "3333000010110040501500403033004060360040",
+      "reason": "functional hardware map",
+      "justification": "ESP8266 MAC Bluetooth coexistence arbitration hardware register masks for sub-modes 1..5.",
+      "reviewer": "Adam5Wu"
+    },
+    {
+      "file": "components/esp8266/lmac/lmac_regs.h",
+      "kind": "u32",
+      "value": "0x00010103",
+      "hex_bytes": "03010100",
+      "reason": "functional hardware map",
+      "justification": "WDEV hardware crypto active register value for STA VIF mode.",
+      "reviewer": "Adam5Wu"
+    },
+    {
+      "file": "components/esp8266/lmac/lmac_regs.h",
+      "kind": "u32",
+      "value": "0x00010303",
+      "hex_bytes": "03030100",
+      "reason": "functional hardware map",
+      "justification": "WDEV hardware crypto active register value for SoftAP/APSTA VIF mode.",
+      "reviewer": "Adam5Wu"
+    },
+    {
+      "file": "components/esp8266/lmac/lmac_regs.h",
+      "kind": "u32",
+      "value": "0x2c880300",
+      "hex_bytes": "0003882c",
+      "reason": "teatime-os",
+      "justification": "WDEV interrupt interest event enable mask (teatime-os wdev hardware register definitions).",
+      "reviewer": "Adam5Wu"
+    },
+    {
+      "file": "components/esp8266/lmac/lmac_regs.h",
+      "kind": "u32",
+      "value": "0x76503210",
+      "hex_bytes": "10325076",
+      "reason": "teatime-os",
+      "justification": "WDEV hardware ACK rate lookup word 0 for standard 802.11b/g rates (teatime-os).",
+      "reviewer": "Adam5Wu"
+    },
+    {
+      "file": "components/esp8266/lmac/lmac_regs.h",
+      "kind": "u32",
+      "value": "0x8084a000",
+      "hex_bytes": "00a08480",
+      "reason": "teatime-os",
+      "justification": "WDEV RX option initialization bitmask enabling hardware RX filter and protected-frame bits (teatime-os).",
+      "reviewer": "Adam5Wu"
+    },
+    {
+      "file": "components/esp8266/lmac/lmac_regs.h",
+      "kind": "u32",
+      "value": "0x87000000",
+      "hex_bytes": "00000087",
+      "reason": "functional hardware map",
+      "justification": "WDEV TXQ HT20 Short-GI PLCP hardware descriptor flag bits.",
+      "reviewer": "Adam5Wu"
+    },
+    {
+      "file": "components/esp8266/lmac/lmac_regs.h",
+      "kind": "u32",
+      "value": "0xbbbbbbbb",
+      "hex_bytes": "bbbbbbbb",
+      "reason": "teatime-os",
+      "justification": "WDEV hardware ACK rate lookup word 1/2 for HT/OFDM rate mapping (teatime-os).",
+      "reviewer": "Adam5Wu"
+    },
+    {
+      "file": "components/esp8266/lmac/lmac_regs.h",
+      "kind": "u32",
+      "value": "0xc0000005",
+      "hex_bytes": "050000c0",
+      "reason": "functional hardware map",
+      "justification": "WDEV RX Block-Ack scoreboard enable configuration register word.",
+      "reviewer": "Adam5Wu"
+    },
+    {
+      "file": "components/esp8266/lmac/lmac_regs.h",
+      "kind": "u32",
+      "value": "0xc4000000",
+      "hex_bytes": "000000c4",
+      "reason": "functional hardware map",
+      "justification": "WDEV TSF1 and TBTT timer enable configuration register word.",
+      "reviewer": "Adam5Wu"
+    },
+    {
+      "file": "components/esp8266/lmac/lmac_regs.h",
+      "kind": "u32",
+      "value": "0xffdfbff7",
+      "hex_bytes": "f7bfdfff",
+      "reason": "teatime-os",
+      "justification": "WDEV RX option preserve mask clearing mode-reset bits prior to initialization (teatime-os).",
+      "reviewer": "Adam5Wu"
+    },
+    {
+      "file": "components/esp8266/phy/phy_adc.c",
+      "kind": "u32",
+      "value": "0x00010101",
+      "hex_bytes": "01010100",
+      "reason": "functional hardware map",
+      "justification": "Packed -1-per-byte SAR fast timing bias word required by ESP8266 SAR ADC hardware.",
+      "reviewer": "Adam5Wu"
+    },
+    {
+      "file": "components/esp8266/phy/phy_cal_tx.c",
+      "kind": "u32",
+      "value": "0x002c0000",
+      "hex_bytes": "00002c00",
+      "reason": "teatime-os",
+      "justification": "Front-end TX calibration DDS tone control base word (teatime-os wifi_rf.c).",
+      "reviewer": "Adam5Wu"
+    },
+    {
+      "file": "components/esp8266/phy/phy_clock.c",
+      "kind": "u32",
+      "value": "0x000c6186",
+      "hex_bytes": "86610c00",
+      "reason": "functional hardware map",
+      "justification": "Analog interface fractional divider base value for crystal frequency offset compensation.",
+      "reviewer": "Adam5Wu"
+    },
+    {
+      "file": "components/esp8266/phy/phy_clock.c",
+      "kind": "u32",
+      "value": "0x000d0000",
+      "hex_bytes": "00000d00",
+      "reason": "functional hardware map",
+      "justification": "Analog interface integer divider base value for 26 MHz crystal reference.",
+      "reviewer": "Adam5Wu"
+    },
+    {
+      "file": "components/esp8266/phy/phy_i2c_pbus.c",
+      "kind": "u32",
+      "value": "0x001f4000",
+      "hex_bytes": "00401f00",
+      "reason": "teatime-os",
+      "justification": "PBUS configuration register RMW value enabling PBUS control mode (teatime-os).",
+      "reviewer": "Adam5Wu"
+    },
+    {
+      "file": "components/esp8266/phy/phy_i2c_pbus.c",
+      "kind": "u32",
+      "value": "0x00ab0000",
+      "hex_bytes": "0000ab00",
+      "reason": "teatime-os",
+      "justification": "PBUS status register RMW key enabling PBUS register access (teatime-os).",
+      "reviewer": "Adam5Wu"
+    },
+    {
+      "file": "components/esp8266/phy/phy_regs.h",
+      "kind": "u32",
+      "value": "0x00028002",
+      "hex_bytes": "02800200",
+      "reason": "teatime-os",
+      "justification": "Baseband RX noise-floor measurement start control word (teatime-os).",
+      "reviewer": "Adam5Wu"
+    },
+    {
+      "file": "components/esp8266/phy/phy_regs.h",
+      "kind": "u32",
+      "value": "0x0019c06a",
+      "hex_bytes": "6ac01900",
+      "reason": "teatime-os",
+      "justification": "RTC PLL boot and analog reset default control register word (teatime-os).",
+      "reviewer": "Adam5Wu"
+    },
+    {
+      "file": "components/esp8266/phy/phy_regs.h",
+      "kind": "u32",
+      "value": "0x00800050",
+      "hex_bytes": "50008000",
+      "reason": "functional hardware map",
+      "justification": "RTC PLL sleep control word for pre-rev2 ESP8266 silicon.",
+      "reviewer": "Adam5Wu"
+    },
+    {
+      "file": "components/esp8266/phy/phy_regs.h",
+      "kind": "u32",
+      "value": "0x00800070",
+      "hex_bytes": "70008000",
+      "reason": "functional hardware map",
+      "justification": "RTC PLL short sleep-pulse control word for 160 MHz BBPLL lock.",
+      "reviewer": "Adam5Wu"
+    },
+    {
+      "file": "components/esp8266/phy/phy_regs.h",
+      "kind": "u32",
+      "value": "0x01041d77",
+      "hex_bytes": "771d0401",
+      "reason": "functional hardware map",
+      "justification": "RF I2C host 0 silicon errata direct register write command.",
+      "reviewer": "Adam5Wu"
+    },
+    {
+      "file": "components/esp8266/phy/phy_regs.h",
+      "kind": "u32",
+      "value": "0x01113cf0",
+      "hex_bytes": "f03c1101",
+      "reason": "teatime-os",
+      "justification": "Baseband TX/RX multi-calibrator stop control register word (teatime-os).",
+      "reviewer": "Adam5Wu"
+    },
+    {
+      "file": "components/esp8266/phy/phy_regs.h",
+      "kind": "u32",
+      "value": "0x01113cf1",
+      "hex_bytes": "f13c1101",
+      "reason": "teatime-os",
+      "justification": "Baseband TX/RX multi-calibrator arm control register word (teatime-os).",
+      "reviewer": "Adam5Wu"
+    },
+    {
+      "file": "components/esp8266/phy/phy_regs.h",
+      "kind": "u32",
+      "value": "0x01113cf3",
+      "hex_bytes": "f33c1101",
+      "reason": "teatime-os",
+      "justification": "Baseband TX/RX multi-calibrator trigger control register word (teatime-os).",
+      "reviewer": "Adam5Wu"
+    },
+    {
+      "file": "components/esp8266/phy/phy_regs.h",
+      "kind": "u32",
+      "value": "0x038f0000",
+      "hex_bytes": "00008f03",
+      "reason": "teatime-os",
+      "justification": "DPORT Wi-Fi baseband/MAC/RF sub-block clock gate bitmask (teatime-os).",
+      "reviewer": "Adam5Wu"
+    },
+    {
+      "file": "components/esp8266/phy/phy_regs.h",
+      "kind": "u32",
+      "value": "0x55555555",
+      "hex_bytes": "55555555",
+      "reason": "functional hardware map",
+      "justification": "Alternating-bit MAC debug register hardware pattern word.",
+      "reviewer": "Adam5Wu"
+    },
+    {
+      "file": "components/esp8266/phy/phy_regs.h",
+      "kind": "u32",
+      "value": "0xd6000000",
+      "hex_bytes": "000000d6",
+      "reason": "functional hardware map",
+      "justification": "RTC RF power-rail word for deep-SAR sleep state.",
+      "reviewer": "Adam5Wu"
+    },
+    {
+      "file": "components/esp8266/phy/phy_regs.h",
+      "kind": "u32",
+      "value": "0xe690a568",
+      "hex_bytes": "68a590e6",
+      "reason": "teatime-os",
+      "justification": "Baseband analog default configuration word for eFuse DATA2 rev-A silicon (teatime-os).",
+      "reviewer": "Adam5Wu"
+    },
+    {
+      "file": "components/esp8266/phy/phy_regs.h",
+      "kind": "u32",
+      "value": "0xeab4d027",
+      "hex_bytes": "27d0b4ea",
+      "reason": "teatime-os",
+      "justification": "Standard ESP8266 baseband analog default configuration word (teatime-os).",
+      "reviewer": "Adam5Wu"
+    },
+    {
+      "file": "components/esp8266/phy/phy_rf_chan.c",
+      "kind": "u32",
+      "value": "0x000c6186",
+      "hex_bytes": "86610c00",
+      "reason": "functional hardware map",
+      "justification": "ANA_INF frequency-offset trim base word added to crystal offset.",
+      "reviewer": "Adam5Wu"
+    },
+    {
+      "file": "components/esp8266/phy/phy_rf_chan.c",
+      "kind": "u32",
+      "value": "0x00130000",
+      "hex_bytes": "00001300",
+      "reason": "teatime-os",
+      "justification": "Baseband AGC threshold register 0x9D24 field value (teatime-os wifi_rf.c).",
+      "reviewer": "Adam5Wu"
+    },
+    {
+      "file": "components/esp8266/phy/phy_rf_chan.c",
+      "kind": "u32",
+      "value": "0x00385854",
+      "hex_bytes": "54583800",
+      "reason": "teatime-os",
+      "justification": "Baseband AGC threshold register 0x9B5C field value (teatime-os wifi_rf.c).",
+      "reviewer": "Adam5Wu"
+    },
+    {
+      "file": "components/esp8266/phy/phy_rf_chan.c",
+      "kind": "u32",
+      "value": "0x00800083",
+      "hex_bytes": "83008000",
+      "reason": "teatime-os",
+      "justification": "Baseband AGC threshold register 0x9C48 initialization word (teatime-os wifi_rf.c).",
+      "reviewer": "Adam5Wu"
+    },
+    {
+      "file": "components/esp8266/phy/phy_rf_chan.c",
+      "kind": "u32",
+      "value": "0x01010101",
+      "hex_bytes": "01010101",
+      "reason": "teatime-os",
+      "justification": "Antenna switch GPIO truth-table word for BTCO mode 1/3 low and ext mode 3 high (teatime-os).",
+      "reviewer": "Adam5Wu"
+    },
+    {
+      "file": "components/esp8266/phy/phy_rf_chan.c",
+      "kind": "u32",
+      "value": "0x01040401",
+      "hex_bytes": "01040401",
+      "reason": "functional hardware map",
+      "justification": "Antenna switch GPIO truth-table word for standalone antenna mode 3 low.",
+      "reviewer": "Adam5Wu"
+    },
+    {
+      "file": "components/esp8266/phy/phy_rf_chan.c",
+      "kind": "u32",
+      "value": "0x01040404",
+      "hex_bytes": "04040401",
+      "reason": "functional hardware map",
+      "justification": "Antenna switch GPIO truth-table word for BTCO mode 4/5 high.",
+      "reviewer": "Adam5Wu"
+    },
+    {
+      "file": "components/esp8266/phy/phy_rf_chan.c",
+      "kind": "u32",
+      "value": "0x010d0000",
+      "hex_bytes": "00000d01",
+      "reason": "functional hardware map",
+      "justification": "BTCO 3/5 submode 2/4 GPIO mux configuration word.",
+      "reviewer": "Adam5Wu"
+    },
+    {
+      "file": "components/esp8266/phy/phy_rf_chan.c",
+      "kind": "u32",
+      "value": "0x010e0000",
+      "hex_bytes": "00000e01",
+      "reason": "functional hardware map",
+      "justification": "BTCO 1/4 submode 2/4 GPIO mux configuration word.",
+      "reviewer": "Adam5Wu"
+    },
+    {
+      "file": "components/esp8266/phy/phy_rf_chan.c",
+      "kind": "u32",
+      "value": "0x01900000",
+      "hex_bytes": "00009001",
+      "reason": "teatime-os",
+      "justification": "Baseband AGC threshold register 0x98EC field value (teatime-os wifi_rf.c).",
+      "reviewer": "Adam5Wu"
+    },
+    {
+      "file": "components/esp8266/phy/phy_rf_chan.c",
+      "kind": "u32",
+      "value": "0x03de0000",
+      "hex_bytes": "0000de03",
+      "reason": "functional hardware map",
+      "justification": "BTCO 1/4 submode 3/5 GPIO mux configuration word.",
+      "reviewer": "Adam5Wu"
+    },
+    {
+      "file": "components/esp8266/phy/phy_rf_chan.c",
+      "kind": "u32",
+      "value": "0x03ed0000",
+      "hex_bytes": "0000ed03",
+      "reason": "functional hardware map",
+      "justification": "BTCO 3/5 submode 3/5 GPIO mux configuration word.",
+      "reviewer": "Adam5Wu"
+    },
+    {
+      "file": "components/esp8266/phy/phy_rf_chan.c",
+      "kind": "u32",
+      "value": "0x03fe0124",
+      "hex_bytes": "2401fe03",
+      "reason": "teatime-os",
+      "justification": "Baseband AGC threshold register 0x9D4C field value (teatime-os wifi_rf.c).",
+      "reviewer": "Adam5Wu"
+    },
+    {
+      "file": "components/esp8266/phy/phy_rf_chan.c",
+      "kind": "u32",
+      "value": "0x04010101",
+      "hex_bytes": "01010104",
+      "reason": "teatime-os",
+      "justification": "Antenna switch GPIO truth-table word for BTCO mode 1/3 high (teatime-os).",
+      "reviewer": "Adam5Wu"
+    },
+    {
+      "file": "components/esp8266/phy/phy_rf_chan.c",
+      "kind": "u32",
+      "value": "0x04010104",
+      "hex_bytes": "04010104",
+      "reason": "functional hardware map",
+      "justification": "Antenna switch GPIO truth-table word for standalone antenna mode 2 low.",
+      "reviewer": "Adam5Wu"
+    },
+    {
+      "file": "components/esp8266/phy/phy_rf_chan.c",
+      "kind": "u32",
+      "value": "0x04040404",
+      "hex_bytes": "04040404",
+      "reason": "functional hardware map",
+      "justification": "Antenna switch GPIO truth-table word for BTCO mode 4/5 low and ext mode 2 high.",
+      "reviewer": "Adam5Wu"
+    },
+    {
+      "file": "components/esp8266/phy/phy_rf_chan.c",
+      "kind": "u32",
+      "value": "0x0914bc81",
+      "hex_bytes": "81bc1409",
+      "reason": "teatime-os",
+      "justification": "Baseband AGC threshold register 0x9B6C initialization word (teatime-os wifi_rf.c).",
+      "reviewer": "Adam5Wu"
+    },
+    {
+      "file": "components/esp8266/phy/phy_rf_chan.c",
+      "kind": "u32",
+      "value": "0x0b2000e6",
+      "hex_bytes": "e600200b",
+      "reason": "teatime-os",
+      "justification": "Baseband AGC threshold register 0x9B50 field value (teatime-os wifi_rf.c).",
+      "reviewer": "Adam5Wu"
+    },
+    {
+      "file": "components/esp8266/phy/phy_rf_chan.c",
+      "kind": "u32",
+      "value": "0x0fe03f80",
+      "hex_bytes": "803fe00f",
+      "reason": "functional hardware map",
+      "justification": "PBUS configuration mirror register field mask for RX/TX sleep parking.",
+      "reviewer": "Adam5Wu"
+    },
+    {
+      "file": "components/esp8266/phy/phy_rf_chan.c",
+      "kind": "u32",
+      "value": "0x20000c40",
+      "hex_bytes": "400c0020",
+      "reason": "teatime-os",
+      "justification": "Baseband AGC threshold register 0x9D70 field value (teatime-os wifi_rf.c).",
+      "reviewer": "Adam5Wu"
+    },
+    {
+      "file": "components/esp8266/phy/phy_rf_chan.c",
+      "kind": "u32",
+      "value": "0x5ac64198",
+      "hex_bytes": "9841c65a",
+      "reason": "teatime-os",
+      "justification": "Baseband AGC threshold register 0x9B68 initialization word (teatime-os wifi_rf.c).",
+      "reviewer": "Adam5Wu"
+    },
+    {
+      "file": "components/esp8266/phy/phy_rf_chan.c",
+      "kind": "u32",
+      "value": "0xb0000000",
+      "hex_bytes": "000000b0",
+      "reason": "teatime-os",
+      "justification": "Baseband AGC threshold register 0x9D20 field value (teatime-os wifi_rf.c).",
+      "reviewer": "Adam5Wu"
+    },
+    {
+      "file": "components/esp8266/phy/phy_rf_chan.c",
+      "kind": "u32",
+      "value": "0xd8000000",
+      "hex_bytes": "000000d8",
+      "reason": "teatime-os",
+      "justification": "PBUS high RX sleep-park field enable word (teatime-os).",
+      "reviewer": "Adam5Wu"
+    },
+    {
+      "file": "components/esp8266/phy/phy_sleep.c",
+      "kind": "u32",
+      "value": "0x00046046",
+      "hex_bytes": "46600400",
+      "reason": "teatime-os",
+      "justification": "RTC PLL crystal settle timing word for active RF wake (teatime-os).",
+      "reviewer": "Adam5Wu"
+    },
+    {
+      "file": "components/esp8266/phy/phy_sleep.c",
+      "kind": "u32",
+      "value": "0x000640c8",
+      "hex_bytes": "c8400600",
+      "reason": "functional hardware map",
+      "justification": "RTC PLL crystal settle timing word for deep-sleep wake.",
+      "reviewer": "Adam5Wu"
+    },
+    {
+      "file": "components/esp8266/phy/phy_sleep.c",
+      "kind": "u32",
+      "value": "0x000c8064",
+      "hex_bytes": "64800c00",
+      "reason": "functional hardware map",
+      "justification": "RTC PLL crystal settle timing word for analog reset sleep pulse.",
+      "reviewer": "Adam5Wu"
+    },
+    {
+      "file": "components/esp8266/phy/phy_sleep.c",
+      "kind": "u32",
+      "value": "0x20302020",
+      "hex_bytes": "20203020",
+      "reason": "teatime-os",
+      "justification": "RTC sleep state-machine timing register 0 configuration word (teatime-os).",
+      "reviewer": "Adam5Wu"
+    },
+    {
+      "file": "components/esp8266/phy/phy_sleep.c",
+      "kind": "u32",
+      "value": "0x20500000",
+      "hex_bytes": "00005020",
+      "reason": "teatime-os",
+      "justification": "RTC sleep state-machine timing register 1 configuration word (teatime-os).",
+      "reviewer": "Adam5Wu"
+    }
+  ]
+}

@@ -1,3 +1,4 @@
+# Modified 2026 Adam5Wu (ESP8266_RTOS_SDK GCC 16 / OSS port)
 set(CMAKE_SYSTEM_NAME Generic)
 
 find_program(_XTENSA_ESP_GCC xtensa-esp-elf-gcc)

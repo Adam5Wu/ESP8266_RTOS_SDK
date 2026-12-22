@@ -1,3 +1,4 @@
+# Modified 2026 Adam5Wu (ESP8266_RTOS_SDK GCC 16 / OSS port)
 set(srcs "src/partition.c"
          "src/spi_flash_raw.c"
          "src/spi_flash.c")

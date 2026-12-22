@@ -1,3 +1,4 @@
+# Modified 2026 Adam5Wu (ESP8266_RTOS_SDK GCC 16 / OSS port)
 # The following five lines of boilerplate have to be in your project's
 # CMakeLists in this exact order for cmake to work correctly
 if(CONFIG_FMB_ENABLE_LGPL_FREEMODBUS)

@@ -1,3 +1,4 @@
+// Modified 2026 Adam5Wu (ESP8266_RTOS_SDK GCC 16 / OSS port)
 #ifndef ESP_MDNS_NETWORKING_H_
 #define ESP_MDNS_NETWORKING_H_
 

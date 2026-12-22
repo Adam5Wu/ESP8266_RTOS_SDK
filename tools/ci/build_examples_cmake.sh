@@ -1,4 +1,5 @@
 #!/bin/bash
+# Modified 2026 Adam5Wu (ESP8266_RTOS_SDK GCC 16 / OSS port)
 #
 # Build all examples from the examples directory, out of tree to
 # ensure they can run when copied to a new directory.

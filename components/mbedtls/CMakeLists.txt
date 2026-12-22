@@ -1,3 +1,4 @@
+# Modified 2026 Adam5Wu (ESP8266_RTOS_SDK GCC 16 / OSS port)
 idf_build_get_property(target IDF_TARGET)
 idf_component_register(INCLUDE_DIRS "port/include" "port/include/${target}" "mbedtls/include"
                     REQUIRES lwip)

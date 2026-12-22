@@ -1,3 +1,4 @@
+# Modified 2026 Adam5Wu (ESP8266_RTOS_SDK GCC 16 / OSS port)
 if(BOOTLOADER_BUILD)
     # For bootloader, all we need from esp8266 is headers + blob-free core helpers
     set(COMPONENT_ADD_INCLUDEDIRS include)

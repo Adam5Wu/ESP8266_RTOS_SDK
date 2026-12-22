@@ -11,6 +11,7 @@
 // WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 // See the License for the specific language governing permissions and
 // limitations under the License.
+// Modified 2026 Adam5Wu (ESP8266_RTOS_SDK GCC 16 / OSS port)
 //
 // This module implements pthread API on top of FreeRTOS. API is implemented to the level allowing
 // libstdcxx threading framework to operate correctly. So not all original pthread routines are supported.

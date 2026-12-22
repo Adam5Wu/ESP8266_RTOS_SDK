@@ -1,3 +1,4 @@
+# Modified 2026 Adam5Wu (ESP8266_RTOS_SDK GCC 16 / OSS port)
 if(CONFIG_PTHREAD_ENABLE)
     idf_component_register(SRCS "pthread.c"
                                 "pthread_cond_var.c"

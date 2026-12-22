@@ -1,3 +1,4 @@
+# Modified 2026 Adam5Wu (ESP8266_RTOS_SDK GCC 16 / OSS port)
 gwen:
     core:       231e0e2
     net80211:   9ad2f23
@@ -5,4 +6,4 @@ gwen:
     espnow:     231e0e2
 
     smartconfig:  3.0.0/af78f443
-    phy:          1166.0
+    phy:          1167.0

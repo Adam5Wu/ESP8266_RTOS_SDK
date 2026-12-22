@@ -1,3 +1,4 @@
+# Modified 2026 Adam5Wu (ESP8266_RTOS_SDK GCC 16 / OSS port)
 set(include_dirs platform_include)
 set(srcs src/esp_malloc.c
          src/locks.c

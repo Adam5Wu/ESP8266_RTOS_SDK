@@ -1,3 +1,4 @@
+# Modified 2026 Adam5Wu (ESP8266_RTOS_SDK GCC 16 / OSS port)
 cmake_minimum_required(VERSION 3.5)
 
 if(NOT SDKCONFIG)

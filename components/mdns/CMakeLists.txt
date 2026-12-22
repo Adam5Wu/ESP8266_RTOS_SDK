@@ -1,3 +1,4 @@
+# Modified 2026 Adam5Wu (ESP8266_RTOS_SDK GCC 16 / OSS port)
 if(CONFIG_ENABLE_MDNS)
 set(COMPONENT_SRCS "mdns.c"
                    "mdns_networking.c")
