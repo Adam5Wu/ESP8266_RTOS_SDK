@@ -1,0 +1,11 @@
+metric,value,notes
+board_mac,18:fe:34:a3:93:8d,Board B (:3040) 26 MHz XTAL 4MB QIO (ef:4016)
+vdd33_samples,"3113,3112,3112,3113,3112",phy_get_vdd33() with vdd33_const=0xFF
+vdd33_mean_raw,3112,~3.04 V raw ADC reading
+tout_samples,"10,15",test_tout(0) with vdd33_const=33 (unconnected A0 pin)
+tsen_raw,0,phy_tsen_meas()
+adc_rand_1,0x678dc590,phy_get_adc_rand()
+adc_rand_2,0x4dcb8cd7,phy_get_adc_rand()
+rtc_cali_q12,26404,pm_rtc_clock_cali_proc() (~6.446 us/tick ~155.1 kHz)
+sleep_cycles_500ms,77564,pm_get_sleep_cycles_64(500000ULL)
+deepsleep_wake_ms,542,"esp_deep_sleep(500000ULL) -> ROM ets rst cause:5 at +542 ms (boot mode (3,6), halted at ets_main.c)"

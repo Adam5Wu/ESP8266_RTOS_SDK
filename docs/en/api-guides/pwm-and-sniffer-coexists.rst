@@ -6,6 +6,10 @@ PWM & Sniffer Co-exists
 
 Without hardware PWM, ESP8266 has to use the hardware timer to simulate the PWM. We are using the Wi-Fi internal timer to drive the PWM, so there may be resource competition issue when using PWM and sniffer/SmartConfig at the same time. 
 
+.. note::
+
+    SmartConfig requires the legacy vendor Wi-Fi/PHY stack and SmartConfig archive (``CONFIG_ESP8266_VENDOR_BLOBS=y && CONFIG_ESP8266_VENDOR_PHY_WIFI=y && CONFIG_ESP8266_VENDOR_SMARTCONFIG=y``) and is omitted from default open-source builds (``CONFIG_ESP8266_VENDOR_BLOBS=n``). Promiscuous sniffer mode is supported in both the open-source and vendor Wi-Fi stacks.
+
 
 2. Root Cause
 =============

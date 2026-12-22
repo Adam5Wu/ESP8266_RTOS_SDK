@@ -11,6 +11,19 @@
 // WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 // See the License for the specific language governing permissions and
 // limitations under the License.
+// Modified 2026 Adam5Wu (ESP8266_RTOS_SDK GCC 16 / OSS port)
+
+/**
+ * @file esp_now.h
+ * @brief ESP-NOW connectionless Action-frame communication API declarations.
+ *
+ * @note Opt-in vendor feature: ESP-NOW relies on prebuilt binary archive
+ *       `libespnow.a` (`libespnow_dbg.a`) and is unavailable in default
+ *       zero-blob open-source builds (which link only a stub
+ *       `esp_now_deinit()` for `esp_wifi_stop()` compatibility). Enable
+ *       `CONFIG_ESP8266_VENDOR_BLOBS=y`, `CONFIG_ESP8266_VENDOR_PHY_WIFI=y`,
+ *       and `CONFIG_ESP8266_VENDOR_ESPNOW=y` to use these APIs.
+ */
 
 #ifndef __ESP_NOW_H__
 #define __ESP_NOW_H__
