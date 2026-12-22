@@ -52,13 +52,16 @@ else()
         "driver/i2c.c"
         "driver/i2s.c"
         "driver/pwm.c"
-        "driver/sigma_delta.c"
         "driver/spi.c"
         "driver/hspi_logic_layer.c"
         "driver/uart.c"
         "driver/ir_tx.c"
         "driver/ir_rx.c"
         "driver/ledc.c")
+
+    if(CONFIG_ESP8266_ENABLE_LGPL_SIGMA_DELTA)
+        list(APPEND srcs "driver/sigma_delta.c")
+    endif()
 
     set(include_dirs "include" "include/driver")
 

@@ -606,3 +606,14 @@ config ESP8266_HSPI_HIGH_THROUGHPUT
         And it will reduce iram memory.
 endmenu  # Driver
 
+config ESP8266_ENABLE_LGPL_SIGMA_DELTA
+    bool "Enable GPIO Sigma-Delta driver (LGPL-2.1-or-later)"
+    default n
+    help
+        Compile components/esp8266/driver/sigma_delta.c into libesp8266.a.
+        NOTE: driver/sigma_delta.c and include/driver/sigma_delta.h are
+        licensed under LGPL-2.1-or-later; enabling and linking them into
+        static firmware triggers LGPL-2.1 Section 6 obligations. Disabled by
+        default so libesp8266.a contains only permissive (Apache-2.0 / MIT)
+        object files.
+

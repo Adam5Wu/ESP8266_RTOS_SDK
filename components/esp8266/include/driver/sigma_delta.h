@@ -4,6 +4,19 @@
  * SPDX-License-Identifier: LGPL-2.1-or-later
  */
 
+/**
+ * @file driver/sigma_delta.h
+ * @brief GPIO Sigma-Delta signal generator driver API (`LGPL-2.1-or-later`).
+ *
+ * @note Opt-in copyleft component: `components/esp8266/driver/sigma_delta.c`
+ *       is excluded from `libesp8266.a` by default so standard firmware builds
+ *       link zero LGPL-2.1-or-later objects (retaining Apache-2.0 / MIT
+ *       sources alongside the 7 legacy `ESPRSSIF MIT` SDK headers). Enable
+ *       `CONFIG_ESP8266_ENABLE_LGPL_SIGMA_DELTA=y` in menuconfig to compile
+ *       and link this driver (note LGPL-2.1 Section 6 obligations for static
+ *       linking).
+ */
+
 #pragma once
 
 #include "esp_err.h"
