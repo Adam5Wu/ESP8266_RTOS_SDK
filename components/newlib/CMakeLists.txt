@@ -45,8 +45,8 @@ esp8266_romstrip_libgcc_path(_romstrip_libgcc)
 idf_component_get_property(newlib newlib COMPONENT_LIB)
 target_link_libraries(${COMPONENT_LIB} INTERFACE ${LIBC} ${LIBM} "${_romstrip_libgcc}" "$<TARGET_FILE:${newlib}>")
 
-# Forces the linker to include __errno (and retargetable locks) from this component,
-# instead of the implementations provided by newlib.
-set(EXTRA_LINK_FLAGS "-u __errno" "-u __retarget_lock_init")
+# Forces the linker to include __errno, retargetable locks, time syscalls, and
+# heap wrappers from this component instead of toolchain libc/libc_nano stubs.
+set(EXTRA_LINK_FLAGS "-u __errno" "-u __retarget_lock_init" "-u _gettimeofday_r" "-u malloc")
 target_link_libraries(${COMPONENT_LIB} INTERFACE "${EXTRA_LINK_FLAGS}")
 
