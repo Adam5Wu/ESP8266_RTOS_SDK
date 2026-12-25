@@ -16,6 +16,8 @@
 #ifndef _ESP_TIME_H
 #define _ESP_TIME_H
 
+#include "sdkconfig.h"
+
 #ifdef __cplusplus
 extern "C" {
 #endif
